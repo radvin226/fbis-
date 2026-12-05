@@ -128,6 +128,11 @@ FFMPEG_CANDIDATES = [
     os.path.join(BASE_DIR, "tools", "ffmpeg", "bin", "ffmpeg"),
     os.path.join(BASE_DIR, "bin", "ffmpeg.exe"),
     os.path.join(BASE_DIR, "bin", "ffmpeg"),
+    # common system / Railway / Nix locations
+    "/usr/bin/ffmpeg",
+    "/usr/local/bin/ffmpeg",
+    "/bin/ffmpeg",
+    "/nix/var/nix/profiles/default/bin/ffmpeg",
 ]
 
 # ========================= رفتارهای جدید =========================
@@ -321,10 +326,18 @@ DEFAULT_SETTINGS = {
 
 
 def first_existing_ffmpeg() -> str | None:
+    """Find a usable ffmpeg binary. Checks explicit candidates, then PATH."""
+    for candidate in FFMPEG_CANDIDATES:
+        if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return os.path.abspath(candidate)
+    # Also try without execute-bit check (some mounts are weird)
     for candidate in FFMPEG_CANDIDATES:
         if candidate and os.path.isfile(candidate):
             return os.path.abspath(candidate)
-    return shutil.which("ffmpeg")
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    return None
 
 
 def ensure_dirs() -> None:
