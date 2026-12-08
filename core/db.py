@@ -13,6 +13,11 @@ import time
 
 import config
 
+try:  # درایور PostgreSQL فقط وقتی لازم است نصب باشد
+    import psycopg2
+except ImportError:  # pragma: no cover
+    psycopg2 = None
+
 FILES = ("groups", "users", "logs", "learn", "backups", "history", "stats", "ai_memory", "campaign")
 
 
@@ -20,7 +25,9 @@ class DB:
     def __init__(self, path=None):
         config.ensure_dirs()
         self.path = path or config.JSON_DB_DIR
-        self.backend = config.DB_BACKEND if config.DB_BACKEND in {"json", "sqlite"} else "json"
+        self.backend = config.DB_BACKEND if config.DB_BACKEND in {"json", "sqlite", "postgres"} else "json"
+        self.pg_url = os.environ.get("DATABASE_URL", "").strip()
+        self._pg = None
         # When True (set by the bot at startup), save() only marks files dirty and
         # flush() writes them, so a burst of messages costs one write per interval.
         self.defer_writes = False
@@ -30,6 +37,8 @@ class DB:
         self.data: dict[str, dict] = {}
         if self.backend == "sqlite":
             self._init_sqlite()
+        elif self.backend == "postgres":
+            self._init_postgres()
         for name in FILES:
             self.data[name] = self._load(name)
         self.data.setdefault("meta", {})
@@ -46,7 +55,63 @@ class DB:
             conn.execute("CREATE TABLE IF NOT EXISTS documents (name TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at REAL NOT NULL)")
             conn.commit()
 
+    # ------------------------- PostgreSQL -------------------------
+    def _init_postgres(self):
+        if psycopg2 is None:
+            raise RuntimeError("FBI_DB_BACKEND=postgres است ولی psycopg2 نصب نیست؛ requirements.txt را نصب کنید.")
+        if not self.pg_url:
+            raise RuntimeError("FBI_DB_BACKEND=postgres است ولی متغیر DATABASE_URL تنظیم نشده است.")
+        conn = self._pg_connect()
+        with conn.cursor() as cur:
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS documents ("
+                "name TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at DOUBLE PRECISION NOT NULL)"
+            )
+
+    def _pg_connect(self):
+        # اتصال را نگه می‌داریم و اگر قطع شد دوباره وصل می‌شویم.
+        if self._pg is not None and not self._pg.closed:
+            return self._pg
+        self._pg = psycopg2.connect(self.pg_url, connect_timeout=10)
+        self._pg.autocommit = True
+        return self._pg
+
+    def _pg_execute(self, sql, params=(), fetch=False):
+        for attempt in (1, 2):
+            try:
+                conn = self._pg_connect()
+                with conn.cursor() as cur:
+                    cur.execute(sql, params)
+                    return cur.fetchone() if fetch else None
+            except psycopg2.OperationalError:
+                # اتصال قطع شده؛ یک بار دیگر تلاش می‌کنیم
+                self._pg = None
+                if attempt == 2:
+                    raise
+
+    def _load_postgres(self, name):
+        # خطای خواندن را بی‌صدا نادیده نمی‌گیریم: در غیر این صورت ربات با داده خالی
+        # اجرا می‌شود و در نوشتن بعدی اطلاعات قبلی بازنویسی می‌شوند.
+        row = self._pg_execute("SELECT payload FROM documents WHERE name=%s", (name,), fetch=True)
+        if row:
+            value = json.loads(row[0])
+            if isinstance(value, dict):
+                return value
+        old = self._load_json(name)
+        if old:
+            self._save_postgres(name, old)
+        return old
+
+    def _save_postgres(self, name, payload):
+        self._pg_execute(
+            "INSERT INTO documents(name,payload,updated_at) VALUES(%s,%s,%s) "
+            "ON CONFLICT(name) DO UPDATE SET payload=EXCLUDED.payload, updated_at=EXCLUDED.updated_at",
+            (name, json.dumps(payload, ensure_ascii=False), time.time()),
+        )
+
     def _load(self, name):
+        if self.backend == "postgres":
+            return self._load_postgres(name)
         if self.backend == "sqlite":
             try:
                 with sqlite3.connect(self.sqlite_path) as conn:
@@ -120,7 +185,9 @@ class DB:
     def _write_locked(self, names):
         for n in names:
             try:
-                if self.backend == "sqlite":
+                if self.backend == "postgres":
+                    self._save_postgres(n, self.data[n])
+                elif self.backend == "sqlite":
                     self._save_sqlite(n, self.data[n])
                 else:
                     os.makedirs(self.path, exist_ok=True)

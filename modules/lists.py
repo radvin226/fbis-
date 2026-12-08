@@ -653,6 +653,8 @@ async def handle(ctx) -> bool:
             return True
         name = await ctx.target_link(target)
         await ctx.api.ban(ctx.guid, target)
+        from modules import v3_features as _v3
+        await _v3.report_owner_action(ctx, f"🚫 بن توسط {ctx.author}: کاربر {utils.en_digits(str(target))}")
         # «کیل» یک لیست موقتِ حذف خودکار است؛ بعد از اجرای آن، کاربر دیگر
         # نباید با ورود دوباره دوباره به‌صورت خودکار حذف شود.
         if target in g.get("kill", []):

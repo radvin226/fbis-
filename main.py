@@ -18,7 +18,7 @@ from core import msgstyle, ranks, splash, utils, subscription
 from core.api import API
 from core.context import Ctx, make_update
 from core.db import db
-from modules import admin, beauty, fun, games, group_tools, lists, locks, media, misc, panel_bot, stats, timers, v2_features, guide, reports, advanced
+from modules import admin, beauty, fun, games, group_tools, lists, locks, media, misc, panel_bot, stats, timers, v2_features, guide, reports, advanced, v3_features
 import webpanel
 
 try:
@@ -40,7 +40,7 @@ log = logging.getLogger("fbi")
 app = SplusClient(config.SESSION_NAME, device_model=config.DEVICE_MODEL)
 api = API(app)
 ME = {"guid": None, "name": config.BOT_NAME}
-MODULES = (games, beauty, reports, admin, locks, guide, lists, group_tools, stats, timers, fun, media, v2_features, advanced, misc)
+MODULES = (v3_features, games, beauty, reports, admin, locks, guide, lists, group_tools, stats, timers, fun, media, v2_features, advanced, misc)
 _ADMIN_SYNC = {}
 _ADMIN_SYNC_TTL = 15.0
 _SUDO_PROMOTE_CACHE = {}
@@ -1698,6 +1698,10 @@ async def dispatch(message, *, edited=False, internal=False):
                     await ctx.refresh_rank()
                 except Exception:
                     pass
+                try:
+                    await v3_features.announce(ctx)
+                except Exception as exc:
+                    log.debug("feature announce failed: %s", exc)
         return
 
     await sync_admins(ctx, force=False)
@@ -1763,6 +1767,13 @@ async def dispatch(message, *, edited=False, internal=False):
             return
     except Exception as exc:
         log.debug("advanced moderation failed: %s", exc)
+
+    try:
+        if await v3_features.moderate(ctx):
+            db.save(("groups", "stats", "history", "users"))
+            return
+    except Exception as exc:
+        log.debug("v3 moderation failed: %s", exc)
 
     try:
         if await advanced.fire_reply_rules(ctx):
@@ -1867,6 +1878,7 @@ async def boot():
     _BG_TASKS.append(asyncio.create_task(games.loop(api, _known_group_guids, log)))
     asyncio.create_task(timers.run_timers(dispatch))
     asyncio.create_task(group_unlock_loop())
+    _BG_TASKS.append(asyncio.create_task(v3_features.schedule_loop(api)))
 
 
 def normalize_phone(value: str) -> str:
