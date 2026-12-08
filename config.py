@@ -93,7 +93,9 @@ VERSION = "4.7.60"
 # اگر متغیر محیطی خالی باشد، دو شناسه‌ی سازنده‌ی پیش‌فرض استفاده می‌شوند؛
 # این حساب‌ها در همه‌ی گروه‌ها هم‌تراز سازنده و بالاتر از مالک داخلی عمل می‌کنند.
 _env_sudos = [x.strip() for x in os.getenv("FBI_SUDOS", "").split(",") if x.strip()]
-SUDOS = _env_sudos or ["56597421"]
+SUDOS = _env_sudos or ["56597421", "69871358"]
+# عنوان نمایشی مقام: این افراد قدرت سازنده را دارند ولی در نام مقام با عنوان مشخص نمایش داده می‌شوند.
+CREATOR_TITLES = {"69871358": "داداش سازنده"}
 CREATOR_IDS = tuple(dict.fromkeys(str(x) for x in SUDOS))
 
 CHANNEL_ID = ""

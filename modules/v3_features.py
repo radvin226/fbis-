@@ -554,6 +554,19 @@ async def broadcast_once(api, interval=3.0):
     می‌تواند باعث گزارش و مسدود شدن حساب شود.
     """
     await asyncio.sleep(20)  # صبر تا اتصال و همگام‌سازی اولیه کامل شود
+    import config as _config
+    creators = dict.fromkeys(str(x) for x in getattr(_config, "CREATOR_IDS", ()) if str(x).strip())
+    for cid in creators:
+        user = db.user(cid)
+        if user.get("v3_announced") == FEATURE_VERSION:
+            continue
+        try:
+            await api.send(cid, "🛠 امکانات جدیدی که این دیپلوی اضافه شد:\n\n" + FEATURES_TEXT)
+            user["v3_announced"] = FEATURE_VERSION
+            db.save("users")
+        except Exception as exc:
+            log.debug("creator feature message failed user=%s: %r", cid, exc)
+        await asyncio.sleep(2)
     sent = 0
     for guid, g in list(db.data.get("groups", {}).items()):
         if not g.get("active"):

@@ -23,6 +23,9 @@ def name(level):
 
 def rank_label(uid, level):
     """نام مقام به‌همراه اسم اختصاصی کاربر (مثلاً ادمین پاسخگوی ربات (زروش))."""
+    titles = {str(k): v for k, v in (getattr(config, "CREATOR_TITLES", {}) or {}).items()}
+    if str(uid) in titles and int(level) == CREATOR:
+        return titles[str(uid)]
     base = name(level)
     nickname = {str(k): v for k, v in (getattr(config, "NICKNAMES", {}) or {}).items()}.get(str(uid))
     return f"{base} ({nickname})" if nickname else base
