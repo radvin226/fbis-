@@ -490,7 +490,13 @@ async def handle(ctx) -> bool:
         if ctx.rank < ranks.SPECIAL:
             return await ctx.err("فقط ادمین ویژه و مالک.") or True
         payload = re.sub(r"^ریپ(?:پ)?\s+", "", text, count=1).strip()
-        return await _add_anchor_reply(ctx, payload)
+        message_id = await _reply_message_id(ctx)
+        if not message_id or not payload:
+            await ctx.err("روی پیام موردنظر ریپلای کنید و بنویسید: ریپ سگتم")
+            return True
+        # ریپ فوری: همان لحظه، متن را در پاسخ به همان پیام می‌فرستد.
+        await ctx.api.send(ctx.guid, payload[:1000], reply_to=message_id)
+        return True
 
     m = re.fullmatch(r"ریپ\s+(.+?)\s*=>\s*(.+)", text, re.S)
     if m:

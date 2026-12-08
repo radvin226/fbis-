@@ -152,6 +152,26 @@ async def report_owner_action(ctx, text):
         pass
 
 
+THEMES = {
+    "دخترونه": {"prefix": "🎀"},
+    "پسرونه": {"prefix": "🧢"},
+    "شبانه": {"prefix": "🌙"},
+    "طبیعت": {"prefix": "🌿"},
+}
+
+
+def apply_theme(g, body):
+    """اگر تمی برای گروه انتخاب شده باشد، پیشوند تم را به پاسخ اضافه می‌کند."""
+    name = (g.get("v3") or {}).get("theme")
+    theme = THEMES.get(name)
+    if not theme or not body:
+        return body
+    prefix = theme["prefix"]
+    if body.startswith(prefix):
+        return body
+    return f"{prefix} {body}"
+
+
 # ------------------------------------------------------------ اعلام امکانات
 async def announce(ctx):
     await ctx.reply(FEATURES_TEXT)
@@ -217,6 +237,61 @@ async def handle(ctx) -> bool:
     text = ctx.text
     g = ctx.g
     cfg = _cfg(g)
+
+    # ---------------- ویس از پیام ریپلای‌شده
+    if text == "ویس" and ctx.reply_id:
+        from modules import beauty, games
+        body, _ = await beauty._replied(ctx)
+        if body:
+            return await games._voice(ctx, body)
+        # پیام ریپلای‌شده متنی نیست: اگر ویس باشد، با Whisper متنش را می‌گیریم.
+        path = await ctx.api.download_message_file(ctx.guid, ctx.reply_id, _temp_dir(), default_ext="ogg")
+        if not path:
+            await ctx.err("روی یک ویس یا پیام متنی ریپلای کنید و بنویسید: ویس")
+            return True
+        try:
+            transcript = await transcribe_voice(path)
+        except RuntimeError as exc:
+            await ctx.err(f"تبدیل ویس به متن انجام نشد: {exc}")
+            return True
+        except Exception as exc:
+            log.warning("voice transcription failed: %r", exc)
+            await ctx.err("تبدیل ویس به متن انجام نشد؛ کمی بعد دوباره امتحان کنید.")
+            return True
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        if not transcript:
+            await ctx.reply("🎙 در این ویس صدایی تشخیص داده نشد.")
+        else:
+            await ctx.reply(f"🎙 متن ویس:\n{transcript}")
+        return True
+
+    # ---------------- تم گروه
+    if text in ("لیست تم", "لیست تم‌ها"):
+        await ctx.reply("🎨 تم‌های موجود:\n" + "\n".join(f"• {name}" for name in THEMES))
+        return True
+
+    m = re.fullmatch(r"تم (.+)", text)
+    if m:
+        if ctx.rank < ranks.SPECIAL:
+            await ctx.err("این دستور فقط برای ادمین ویژه و بالاتر است.")
+            return True
+        name = m.group(1).strip()
+        if name in ("خاموش", "بدون تم"):
+            cfg.pop("theme", None)
+            db.save("groups")
+            await ctx.ok("تم گروه خاموش شد.")
+            return True
+        if name not in THEMES:
+            await ctx.err("این تم وجود ندارد. تم‌ها: " + "، ".join(THEMES))
+            return True
+        cfg["theme"] = name
+        db.save("groups")
+        await ctx.ok(f"تم «{name}» فعال شد. 🎨")
+        return True
 
     if text in ("امکانات جدید", "امکانات", "قابلیت‌های جدید"):
         if ctx.rank < ranks.ADMIN:
@@ -383,6 +458,40 @@ async def handle(ctx) -> bool:
     return False
 
 
+# ------------------------------------------------------------ تبدیل ویس به متن (Google)
+def _transcribe_google_sync(path):
+    """ویس را به WAV تبدیل و با سرویس تشخیص گفتار گوگل (بدون کلید) به متن فارسی تبدیل می‌کند."""
+    import shutil
+    import subprocess
+    import speech_recognition as sr
+
+    wav = path + ".wav"
+    ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
+    try:
+        subprocess.run(
+            [ffmpeg, "-y", "-i", path, "-ac", "1", "-ar", "16000", wav],
+            check=True, capture_output=True, timeout=60,
+        )
+        recognizer = sr.Recognizer()
+        with sr.AudioFile(wav) as source:
+            audio = recognizer.record(source)
+        try:
+            return recognizer.recognize_google(audio, language="fa-IR").strip()
+        except sr.UnknownValueError:
+            return ""
+        except sr.RequestError as exc:
+            raise RuntimeError(f"سرویس گوگل در دسترس نیست ({exc})") from exc
+    finally:
+        try:
+            os.remove(wav)
+        except OSError:
+            pass
+
+
+async def transcribe_voice(path):
+    """متن ویس را با گوگل برمی‌گرداند؛ اگر صدایی تشخیص داده نشود، رشتهٔ خالی."""
+    return await asyncio.to_thread(_transcribe_google_sync, path)
+
 async def _download_random_image():
     """یک تصویر تصادفی را دانلود می‌کند و مسیر فایل موقت را برمی‌گرداند."""
     try:
@@ -433,6 +542,33 @@ async def _apply_schedule(api, guid, g):
                 log.info("scheduled open: %s", guid)
         except Exception as exc:
             log.debug("scheduled open failed %s: %r", guid, exc)
+
+
+FEATURE_VERSION = "v3-features-1"
+
+
+async def broadcast_once(api, interval=3.0):
+    """یک‌بار برای هر نسخه، امکانات جدید را در گروه‌های فعال می‌فرستد.
+
+    پیوی‌ها عمداً شامل نمی‌شوند: ارسال پیام ناخواسته به همهٔ پیوی‌ها
+    می‌تواند باعث گزارش و مسدود شدن حساب شود.
+    """
+    await asyncio.sleep(20)  # صبر تا اتصال و همگام‌سازی اولیه کامل شود
+    sent = 0
+    for guid, g in list(db.data.get("groups", {}).items()):
+        if not g.get("active"):
+            continue
+        if _cfg(g).get("announced") == FEATURE_VERSION:
+            continue
+        try:
+            await api.send(str(guid), FEATURES_TEXT)
+            _cfg(g)["announced"] = FEATURE_VERSION
+            db.save("groups")
+            sent += 1
+        except Exception as exc:
+            log.debug("feature broadcast failed chat=%s: %r", guid, exc)
+        await asyncio.sleep(interval)
+    log.info("feature broadcast: %d groups", sent)
 
 
 async def schedule_loop(api, interval=30):

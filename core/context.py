@@ -452,6 +452,12 @@ class Ctx:
         body = str(text)
         if mention is not None:
             body = body.replace("{user}", await self.target_link(mention))
+        if self.is_group and self.g:
+            try:
+                from modules import v3_features as _v3
+                body = _v3.apply_theme(self.g, body)
+            except Exception:
+                pass
         return await self.api.send(self.guid, body, reply_to=self.message_id if reply and self.message_id else None)
 
     async def ok(self, text, mention=None):

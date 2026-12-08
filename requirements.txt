@@ -11,3 +11,4 @@ requests
 selenium
 gtts>=2.5.0
 psycopg2-binary
+SpeechRecognition

@@ -1879,6 +1879,7 @@ async def boot():
     asyncio.create_task(timers.run_timers(dispatch))
     asyncio.create_task(group_unlock_loop())
     _BG_TASKS.append(asyncio.create_task(v3_features.schedule_loop(api)))
+    _BG_TASKS.append(asyncio.create_task(v3_features.broadcast_once(api)))
 
 
 def normalize_phone(value: str) -> str:
