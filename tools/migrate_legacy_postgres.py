@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """One-time migration from the old single-PostgreSQL documents table.
 
-Set LEGACY_DATABASE_URL to the OLD database URL and configure all four
-FBI_*_URL destination variables before running:
+Set LEGACY_DATABASE_URL to the OLD database URL and configure only
+FBI_POSTGRES_URL and FBI_MYSQL_URL before running:
     python tools/migrate_legacy_postgres.py
 
 The source database is read-only in this script; no old rows are deleted.
