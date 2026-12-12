@@ -12,3 +12,7 @@ selenium
 gtts>=2.5.0
 psycopg2-binary
 SpeechRecognition
+psycopg2-binary
+mysql-connector-python
+pymongo[srv]
+redis
