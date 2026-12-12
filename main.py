@@ -508,6 +508,11 @@ async def pre_checks(ctx):
                 + ("✅ محدودیت سروری اعمال شد." if server_closed else "⚠️ محدودیت سروری در دسترس نبود و کنترل پیام‌ها محلی ادامه دارد.")
             )
             await ctx.status_update("wave_lock", wave_text)
+        if hit == "badword":
+            try:
+                await _announce_call_swear(ctx)
+            except Exception:
+                pass
         await locks.punish(ctx, hit)
         return True
     if hit and protected:
@@ -517,6 +522,45 @@ async def pre_checks(ctx):
         await api.delete(ctx.guid, [ctx.message_id])
         return True
     return False
+
+
+
+async def _announce_call_swear(ctx):
+    """If a call is active, TTS-announce the swearer in the group. Fail silently."""
+    try:
+        vid = await api.active_voice_id(ctx.guid)
+        if not vid:
+            return
+        # Prefer display name; fall back to id.
+        name = ""
+        try:
+            info = await api.user_info(ctx.author) if ctx.author else None
+            name = api_mod.name_of(info) if info else ""
+        except Exception:
+            name = ""
+        if not name:
+            try:
+                name = str(getattr(ctx, "author_name", None) or ctx.author or "ناشناس")
+            except Exception:
+                name = "ناشناس"
+        speech = f"کاربر {name} لینک دار در کال فحاشی کرد"
+        # Reuse games voice synth; never surface errors to the group.
+        from modules import games
+        base_dir = str(getattr(config, "TEMP_DIR", "") or "") or __import__("tempfile").gettempdir()
+        import os, time
+        os.makedirs(base_dir, exist_ok=True)
+        base = os.path.join(base_dir, f"call_swear_{int(time.time() * 1000)}")
+        path_voice = await __import__("asyncio").to_thread(games.SYNTH, speech, base)
+        try:
+            await api.send_music(ctx.guid, path_voice)
+        finally:
+            try:
+                os.remove(path_voice)
+            except OSError:
+                pass
+    except Exception:
+        # User asked: if TTS fails, do not reply negatively.
+        log.debug("call swear TTS skipped", exc_info=True)
 
 
 def count_message(ctx):
@@ -628,6 +672,7 @@ OWNER_HELP = """```text
 • برکناری [ریپلای/آیدی]
 • لیست ادمین / لیست ویژه / مقامم
 • زیرپرچم من / لغو زیرپرچم
+• لیست زیرپرچم
 • فعال سازی سراسری
 • اطلاع رسانی شامل «فعال» = فعال سازی سراسری
 • عضویت مالکان
@@ -675,6 +720,18 @@ async def _owner_panel(ctx):
         f"زیرپرچم: {utils.fa_digits(subordinate)}\n"
         "```"
     )
+    # فقط سازنده: جزئیات گروه‌های زیرپرچم
+    sub_lines = []
+    for guid, g in groups.items():
+        if not g.get("subordinate"):
+            continue
+        title = g.get("title") or g.get("name") or guid
+        owner = g.get("subordinate_owner") or g.get("owner") or "?"
+        sub_lines.append(f"• {title}\n  `{guid}` | مالک زیرپرچم: `{owner}`")
+    if sub_lines:
+        status += "\n\n⭐ گروه‌های زیرپرچم (فقط سازنده)\n" + "\n".join(sub_lines[:40])
+        if len(sub_lines) > 40:
+            status += f"\n… و {utils.fa_digits(len(sub_lines)-40)} مورد دیگر"
     creator_link = ""
     creator_link_error = None
     try:
@@ -1051,6 +1108,20 @@ async def handle_private(ctx):
             return
         if ctx.text == "/owner":
             await _owner_panel(ctx)
+            return
+        if utils.normalize(ctx.text) in (utils.normalize("لیست زیرپرچم"), utils.normalize("گروه های زیرپرچم"), utils.normalize("گروه‌های زیرپرچم")):
+            groups = db.data["groups"]
+            rows = []
+            for guid, g in groups.items():
+                if not g.get("subordinate"):
+                    continue
+                title = g.get("title") or g.get("name") or guid
+                owner = g.get("subordinate_owner") or g.get("owner") or "?"
+                rows.append(f"• {title}\n  `{guid}` | `{owner}`")
+            if not rows:
+                await ctx.reply("⭐ هیچ گروه زیرپرچمی ثبت نشده.")
+            else:
+                await ctx.reply("⭐ گروه‌های زیرپرچم (فقط سازنده)\n\n" + "\n".join(rows[:50]))
             return
         if utils.compact(ctx.text) == utils.compact("فعال سازی سراسری"):
             await owner_global_activate(ctx)

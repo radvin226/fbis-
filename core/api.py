@@ -2916,16 +2916,19 @@ class API:
                     return str(slug)
         return None
 
-    async def voice_create(self, guid):
+    async def voice_create(self, guid, title=None):
         key = str(guid)
         existing = await self.active_voice_id(guid)
         if existing:
             return True, {"slug": existing, "link": self._voice_links.get(key, ""), "already_active": True}
-        result = await self.call("create_group_call", title="FBI", chat_id=self._chat_arg(guid))
+        call_title = (str(title).strip() if title else "") or "FBI"
+        # Keep title reasonably short for the client UI.
+        call_title = call_title[:64]
+        result = await self.call("create_group_call", title=call_title, chat_id=self._chat_arg(guid))
         slug = self._call_slug(result)
         if not slug:
             # Some builds accept title only.
-            result = await self.call("create_group_call", title="FBI")
+            result = await self.call("create_group_call", title=call_title)
             slug = self._call_slug(result)
         if not slug:
             return False, RuntimeError("SplusLib کال را ساخت اما slug کال برنگرداند.")
@@ -3045,8 +3048,51 @@ class API:
             muted=bool(muted),
         )
 
-    async def voice_participants(self, guid, voice_chat_id):
-        return await self.call("get_group_call_info", slug=voice_chat_id)
+    async def voice_participants(self, guid, voice_chat_id=None):
+        slug = voice_chat_id or await self.active_voice_id(guid)
+        if not slug:
+            return []
+        info = await self.call("get_group_call_info", slug=slug)
+        rows = []
+        for key in ("participants", "members", "users", "results", "data"):
+            value = _val(info, key, default=None)
+            if isinstance(value, list):
+                rows = value
+                break
+            if isinstance(value, dict):
+                nested = _val(value, "participants", "members", "users", default=None)
+                if isinstance(nested, list):
+                    rows = nested
+                    break
+        if not rows and isinstance(info, list):
+            rows = info
+        parsed = []
+        for row in rows or []:
+            uid = _val(row, "user_id", "id", "guid", "peer_id", "participant_id", default=None)
+            if uid is None and isinstance(row, (int, str)):
+                uid = row
+            if uid is None:
+                continue
+            name = _val(row, "first_name", "name", "title", "username", "display_name", default="") or ""
+            if isinstance(name, dict):
+                name = _val(name, "first_name", "name", default="") or ""
+            muted = bool(_val(row, "muted", "is_muted", "microphone_muted", default=False))
+            parsed.append({
+                "id": str(uid),
+                "name": str(name).strip() or str(uid),
+                "muted": muted,
+                "raw": row,
+            })
+        return parsed
+
+    async def voice_join_by_slug(self, guid, slug):
+        """Join a call by explicit slug (e.g. extracted from a shared call link)."""
+        key = str(guid)
+        slug = str(slug or "").strip()
+        if not slug:
+            return False, RuntimeError("slug کال خالی است.")
+        self._voice_ids[key] = slug
+        return await self.voice_join(guid)
 
     async def voice_play(self, guid, path, keep_alive=None):
         if not path or not os.path.isfile(path):

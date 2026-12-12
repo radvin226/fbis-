@@ -276,6 +276,26 @@ async def _active_voice_chat(ctx):
 # Create voice
 # ================================================================
 
+async def _group_call_title(ctx):
+    """Use the group title as the call name; fall back to FBI."""
+    try:
+        info = await ctx.api.group_info(ctx.guid)
+        title = ((info or {}).get("group") or {}).get("group_title") or ""
+        title = str(title).strip()
+        if title and title not in ("گروه", "گروه نامشخص"):
+            return title
+    except Exception:
+        pass
+    try:
+        g = ctx.g or {}
+        title = str(g.get("title") or g.get("name") or "").strip()
+        if title:
+            return title
+    except Exception:
+        pass
+    return "FBI"
+
+
 async def _ensure_voice_chat(ctx):
 
     vid = await _active_voice_chat(ctx)
@@ -284,7 +304,8 @@ async def _ensure_voice_chat(ctx):
         return vid, False, None
 
     ok, result = await ctx.api.voice_create(
-        ctx.guid
+        ctx.guid,
+        title=await _group_call_title(ctx),
     )
 
     if not ok:
@@ -646,9 +667,79 @@ async def play_path(ctx, path, title=None, add_to_queue=False):
     return ok
 
 
+
+def _extract_call_slug(text: str):
+    """Pull a call slug from a shared Splus call URL or bare token."""
+    import re
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    # Common patterns: .../call/<slug> or ...?slug=... or bare long token
+    patterns = [
+        r"(?:call|groupcall|group_call|voice|voicecall)[/_\-]?([A-Za-z0-9_\-]{6,})",
+        r"[?&](?:slug|call_id|id)=([A-Za-z0-9_\-]{6,})",
+        r"https?://\S*?/([A-Za-z0-9_\-]{12,})",
+    ]
+    for pat in patterns:
+        m = re.search(pat, raw, re.I)
+        if m:
+            return m.group(1)
+    # Bare slug-looking token (no spaces, long enough, not a pure URL path mess)
+    if re.fullmatch(r"[A-Za-z0-9_\-]{8,64}", raw):
+        return raw
+    return None
+
+
 async def handle(ctx) -> bool:
 
+
     text = ctx.text
+
+    # --- Join call by reply / shared call link ---
+    # If user replies to the bot's call announce message, or sends/replies a call link, join.
+    try:
+        join_requested = False
+        slug = _extract_call_slug(ctx.raw_text or text or "")
+        vs = (ctx.g or {}).get("voice_state") or {}
+        announce_mid = str(vs.get("last_announce_mid") or "")
+        reply_mid = str(getattr(ctx, "reply_id", None) or "")
+        if announce_mid and reply_mid and announce_mid == reply_mid:
+            join_requested = True
+            if not slug:
+                slug = _extract_call_slug(vs.get("last_link") or "")
+        if slug:
+            join_requested = True
+        # Also: pure reply to announce with empty/short text counts as join
+        if announce_mid and reply_mid and announce_mid == reply_mid and not (text or "").strip():
+            join_requested = True
+
+        if join_requested and (slug or await _active_voice_chat(ctx)):
+            if ctx.rank < ranks.SPECIAL:
+                # allow special+ only to force join via link reply, same privilege as کال
+                pass
+            else:
+                ok = False
+                info = None
+                if slug:
+                    ok, info = await ctx.api.voice_join_by_slug(ctx.guid, slug)
+                else:
+                    ok, info = await ctx.api.voice_join(ctx.guid)
+                if ok:
+                    try:
+                        vs = ctx.g.setdefault("voice_state", {})
+                        vs["active"] = True
+                        if slug:
+                            vs["last_link"] = vs.get("last_link") or ""
+                        db.save("groups")
+                    except Exception:
+                        pass
+                    await ctx.ok("به کال جوین شدم. 🎙")
+                else:
+                    detail = str(info) if info else ""
+                    await ctx.err("جوین به کال ناموفق بود." + (f"\n{detail}" if detail else ""))
+                return True
+    except Exception:
+        pass
 
     if text in (
         "لیست اهنگ",
@@ -699,43 +790,98 @@ async def handle(ctx) -> bool:
             await ctx.err("این دستور فقط برای ادمین ویژه و مالک است.")
             return True
 
+        call_link = ""
+        try:
+            call_link = (ctx.api._voice_links or {}).get(str(ctx.guid), "") or ""
+        except Exception:
+            call_link = ""
+
         vid, created, create_result = await _ensure_voice_chat(ctx)
 
+        # Prefer the call's own join link from API after create.
+        try:
+            call_link = (ctx.api._voice_links or {}).get(str(ctx.guid), "") or call_link
+        except Exception:
+            pass
+        if not call_link and isinstance(create_result, dict):
+            call_link = str(create_result.get("link") or "")
+
         if not vid:
-            detail = str(create_result) if create_result else "خطای نامشخص"
-            await ctx.err(
-                "❌ کال ساخته نشد.\n"
-                "حساب اجراکننده باید دسترسی مدیریت ویس‌کال گروه را داشته باشد.\n"
-                f"جزئیات فنی: {detail}"
-            )
+            msg = "نتونستم کال بسازم"
+            if call_link:
+                msg += f"\nلینک کال:\n{call_link}"
+            else:
+                # Still try to surface any active-call link the API may know.
+                try:
+                    existing = await ctx.api.active_voice_id(ctx.guid)
+                    if existing:
+                        call_link = (ctx.api._voice_links or {}).get(str(ctx.guid), "") or ""
+                        if call_link:
+                            msg += f"\nلینک کال:\n{call_link}"
+                except Exception:
+                    pass
+            sent = await ctx.reply(msg)
+            try:
+                mid = getattr(sent, "message_id", None) or getattr(sent, "id", None)
+                if mid:
+                    vs = ctx.g.setdefault("voice_state", {})
+                    vs["last_announce_mid"] = str(mid)
+                    vs["last_link"] = call_link or ""
+                    db.save("groups")
+            except Exception:
+                pass
             return True
 
-        link = ""
+        # Join LiveKit so the bot is actually in the call.
         try:
-            info = await ctx.api.group_link(ctx.guid)
-            link = (info or {}).get("link") or ""
-            if not link:
-                _, new_res = await ctx.api.new_link(ctx.guid)
-                link = api_mod._val(new_res, "invite_link", default="") or api_mod.deep(
-                    new_res, "invite_link", "invite_link"
-                ) or ""
+            await ctx.api.voice_join(ctx.guid)
         except Exception:
-            link = ""
+            pass
 
         if created:
             msg = "🎙 کال گروه ساخته شد و فعال است.\n"
         else:
             msg = "🎙 کال گروه از قبل فعال بود.\n"
-
-        if link:
-            msg += f"برای پیوستن، وارد گروه شوید و به ویس‌چت بپیوندید:\n{link}"
+        msg += f"نام کال: {await _group_call_title(ctx)}\n"
+        if call_link:
+            msg += f"لینک کال:\n{call_link}"
         else:
             msg += "برای پیوستن به کال، وارد گروه شده و روی نوار ویس‌چت بالای صفحه بزنید."
 
-        await ctx.reply(msg)
+        sent = await ctx.reply(msg)
+        try:
+            mid = getattr(sent, "message_id", None) or getattr(sent, "id", None)
+            vs = ctx.g.setdefault("voice_state", {})
+            vs["active"] = True
+            if mid:
+                vs["last_announce_mid"] = str(mid)
+            if call_link:
+                vs["last_link"] = call_link
+            db.save("groups")
+        except Exception:
+            pass
         return True
 
-    if text in ("توقف", "قطع پخش", "توقف پخش", "قطع موزیک", "استاپ آهنگ", "استاپ موزیک", "پایان پخش", "قطع کال"):
+    if text in ("لفت", "لفت کال", "خروج از کال", "قطع کال"):
+        if ctx.rank < ranks.SPECIAL:
+            await ctx.err("این دستور فقط برای ادمین ویژه و مالک است.")
+            return True
+
+        vid = await ctx.api.active_voice_id(ctx.guid)
+        ok, res = await ctx.api.voice_discard(ctx.guid, vid)
+        try:
+            vs = ctx.g.setdefault("voice_state", {})
+            vs["active"] = False
+            db.save("groups")
+        except Exception:
+            pass
+        if not ok:
+            await ctx.err("خروج از کال ناموفق بود.")
+        else:
+            await ctx.ok("از کال لفت دادم. 📴")
+        return True
+
+    if text in ("توقف", "قطع پخش", "توقف پخش", "قطع موزیک", "استاپ آهنگ", "استاپ موزیک", "پایان پخش"):
 
         if ctx.rank < ranks.SPECIAL:
             await ctx.err("این دستور فقط برای ادمین ویژه و مالک است.")
@@ -747,8 +893,35 @@ async def handle(ctx) -> bool:
         if not ok:
             await ctx.err("قطع پخش ناموفق بود.")
         else:
-            await ctx.ok("پخش موزیک متوقف و ویس‌چت قطع شد. 🔇" if text != "قطع کال" else "کال قطع شد. 📴")
+            await ctx.ok("پخش موزیک متوقف و ویس‌چت قطع شد. 🔇")
 
+        return True
+
+    if text in ("لیست اعضای کال", "اعضای کال", "لیست کال"):
+        if ctx.rank < ranks.SPECIAL:
+            await ctx.err("این دستور فقط برای ادمین ویژه و مالک است.")
+            return True
+        vid = await ctx.api.active_voice_id(ctx.guid)
+        if not vid:
+            await ctx.err("کال فعالی در این گروه نیست.")
+            return True
+        try:
+            parts = await ctx.api.voice_participants(ctx.guid, vid)
+        except Exception as exc:
+            await ctx.err(f"دریافت اعضای کال ناموفق بود: {type(exc).__name__}")
+            return True
+        if not parts:
+            await ctx.reply("🎙 کسی داخل کال نیست یا لیست اعضا از سرور نیامد.")
+            return True
+        lines = [f"🎙 اعضای کال ({len(parts)} نفر):", ""]
+        for i, p in enumerate(parts, 1):
+            uid = p.get("id") or "?"
+            name = p.get("name") or uid
+            mute = "🔇" if p.get("muted") else "🔊"
+            # ID on its own line so it is easy to copy for commands.
+            lines.append(f"{i}. {mute} {name}")
+            lines.append(f"`{uid}`")
+        await ctx.reply("\n".join(lines))
         return True
 
     if text == "دانلود" or text.startswith("دانلود "):
