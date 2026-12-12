@@ -103,7 +103,7 @@ CHANNEL_ID = ""
 MAKER_USERNAME = os.getenv("FBI_MAKER_USERNAME", "").strip().lstrip("@").strip()
 
 # ========================= مسیرها =========================
-# تمام داده‌های دائمی فقط در PostgreSQL سرویس Railway ذخیره می‌شوند.
+# داده‌های ساختاری فقط در PostgreSQL و MySQL ذخیره می‌شوند؛ فایل‌های رسانه‌ای دائمی نیستند.
 # فایل‌های موقت و سشن در /tmp هستند و بعد از راه‌اندازی مجدد باقی نمی‌مانند.
 DATA_DIR = os.path.abspath(os.getenv("FBI_DATA_DIR", os.path.join(BASE_DIR, "data")))
 DB_DIR = DATA_DIR
@@ -117,7 +117,7 @@ DOWNLOAD_DIR = os.path.join(RUNTIME_ROOT, "downloads")
 FFMPEG_DIR = os.path.join(RUNTIME_ROOT, "ffmpeg")
 FFMPEG_BIN_DIR = os.path.join(FFMPEG_DIR, "bin")
 
-# ذخیره‌سازی دائمی فقط PostgreSQL است.
+# ذخیره‌سازی دائمی فقط با PostgreSQL و MySQL انجام می‌شود.
 DB_BACKEND = "postgres"
 DB_SCHEMA_VERSION = 18
 
