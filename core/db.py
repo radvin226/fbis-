@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
-"""FBI SPLUS database router: PostgreSQL + MySQL + MongoDB + Redis."""
+"""FBI SPLUS storage: PostgreSQL + MySQL only; operational logs stay in RAM."""
 from __future__ import annotations
 
 import copy
 import json
 import os
 import random
-import sqlite3
 import string
 import threading
 import time
@@ -22,39 +21,25 @@ try:
     import mysql.connector as mysql_connector
 except ImportError:
     mysql_connector = None
-try:
-    from pymongo import MongoClient
-except ImportError:
-    MongoClient = None
-try:
-    import redis as redis_lib
-except ImportError:
-    redis_lib = None
-
-FILES = ("groups", "users", "logs", "learn", "backups", "history", "stats", "ai_memory", "campaign")
+FILES = ("groups", "users", "learn", "backups", "history", "stats", "ai_memory", "campaign")
+RUNTIME_FILES = ("logs",)  # RAM only; never written to any database
 
 
 class DB:
     def __init__(self, path=None):
         config.ensure_dirs()
         self.path = path or config.JSON_DB_DIR  # retained only for API compatibility; never used by PostgreSQL
-        # Four independent Railway services; each collection has one owner.
-        self.backend = "multi"
+        # فقط دو سرویس پایگاه‌داده لازم است.
+        self.backend = "postgres+mysql"
         self.urls = {
             "postgres": os.environ.get("FBI_POSTGRES_URL", os.environ.get("DATABASE_URL", "")).strip(),
             "mysql": os.environ.get("FBI_MYSQL_URL", os.environ.get("MYSQL_URL", "")).strip(),
-            "mongo": os.environ.get("FBI_MONGODB_URL", os.environ.get("MONGODB_URL", os.environ.get("MONGO_URL", ""))).strip(),
-            "redis": os.environ.get("FBI_REDIS_URL", os.environ.get("REDIS_URL", "")).strip(),
         }
         missing = [key for key, value in self.urls.items() if not value]
         if missing:
-            raise RuntimeError("اتصال این دیتابیس‌ها تنظیم نشده: " + ", ".join(missing) +
-                ". متغیرهای FBI_POSTGRES_URL / FBI_MYSQL_URL / FBI_MONGODB_URL / FBI_REDIS_URL را تنظیم کنید.")
+            raise RuntimeError("فقط این دو اتصال را در Railway تنظیم کنید: FBI_POSTGRES_URL و FBI_MYSQL_URL")
         self.pg_url = self.urls["postgres"]
         self._pg = None
-        self._mongo_client = None
-        self._mongo_db = None
-        self._redis = None
         self.defer_writes = False
         self._dirty = set()
         self.sqlite_path = config.DB_SQLITE_PATH
@@ -62,10 +47,10 @@ class DB:
         self.data: dict[str, dict] = {}
         self._init_postgres()
         self._init_mysql()
-        self._init_mongo()
-        self._init_redis()
         for name in FILES:
             self.data[name] = self._load(name)
+        for name in RUNTIME_FILES:
+            self.data[name] = {}
         self.data.setdefault("meta", {})
         self.data["meta"]["schema_version"] = getattr(config, "DB_SCHEMA_VERSION", 1)
         self.data["meta"]["backend"] = self.backend
@@ -73,12 +58,6 @@ class DB:
     # ------------------------- IO -------------------------
     def _file(self, name):
         return os.path.join(self.path, f"{name}.json")
-
-    def _init_sqlite(self):
-        os.makedirs(os.path.dirname(self.sqlite_path), exist_ok=True)
-        with sqlite3.connect(self.sqlite_path) as conn:
-            conn.execute("CREATE TABLE IF NOT EXISTS documents (name TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at REAL NOT NULL)")
-            conn.commit()
 
     # ------------------------- PostgreSQL -------------------------
     def _init_postgres(self):
@@ -136,13 +115,12 @@ class DB:
     def _route(self, name):
         routes = {
             "groups": "postgres", "users": "postgres",
+            "learn": "postgres", "backups": "postgres",
+            "ai_memory": "postgres", "campaign": "postgres",
             "stats": "mysql", "history": "mysql",
-            "learn": "mongo", "backups": "mongo",
-            "ai_memory": "mongo", "campaign": "mongo",
-            "logs": "redis",
         }
         if name not in routes:
-            raise ValueError("Unknown database collection: " + str(name))
+            raise ValueError("Collection is not persistent or unknown: " + str(name))
         return routes[name]
 
     def _mysql_connect(self):
@@ -167,22 +145,6 @@ class DB:
         finally:
             conn.close()
 
-    def _init_mongo(self):
-        if MongoClient is None:
-            raise RuntimeError("pymongo نصب نیست.")
-        self._mongo_client = MongoClient(self.urls["mongo"], serverSelectionTimeoutMS=10000)
-        self._mongo_client.admin.command("ping")
-        parsed = urlparse(self.urls["mongo"])
-        db_name = parsed.path.strip("/").split("/")[0] if parsed.path.strip("/") else "fbi"
-        self._mongo_db = self._mongo_client[db_name]
-        self._mongo_db.documents.create_index("_id", unique=True)
-
-    def _init_redis(self):
-        if redis_lib is None:
-            raise RuntimeError("redis نصب نیست.")
-        self._redis = redis_lib.Redis.from_url(self.urls["redis"], decode_responses=True, socket_connect_timeout=10, socket_timeout=10)
-        self._redis.ping()
-
     def _load(self, name):
         store = self._route(name)
         if store == "postgres":
@@ -198,37 +160,6 @@ class DB:
                 return value if isinstance(value, dict) else {}
             finally:
                 conn.close()
-        if store == "mongo":
-            doc = self._mongo_db.documents.find_one({"_id": name}, {"payload": 1})
-            value = doc.get("payload", {}) if doc else {}
-            return value if isinstance(value, dict) else {}
-        raw = self._redis.get("fbi:documents:" + name)
-        value = json.loads(raw) if raw else {}
-        return value if isinstance(value, dict) else {}
-
-    def _load_json(self, name):
-        path = self._file(name)
-        tmp = path + ".tmp"
-        for candidate in (path, tmp):
-            try:
-                if not os.path.exists(candidate):
-                    continue
-                with open(candidate, encoding="utf-8") as fp:
-                    value = json.load(fp)
-                if isinstance(value, dict):
-                    return value
-            except Exception:
-                continue
-        return {}
-
-    def _save_sqlite(self, name, payload):
-        with sqlite3.connect(self.sqlite_path) as conn:
-            conn.execute(
-                "INSERT INTO documents(name,payload,updated_at) VALUES(?,?,?) "
-                "ON CONFLICT(name) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at",
-                (name, json.dumps(payload, ensure_ascii=False), time.time()),
-            )
-            conn.commit()
 
     def _resolve_names(self, name):
         if name is None:
@@ -237,7 +168,8 @@ class DB:
             names = list(name)
         else:
             names = [name]
-        return [n for n in names if n in self.data]
+        # لاگ‌ها عمداً از ذخیره‌سازی دائمی حذف شده‌اند.
+        return [n for n in names if n in FILES and n in self.data]
 
     def save(self, name=None):
         names = self._resolve_names(name)
@@ -249,7 +181,7 @@ class DB:
             self._write_locked(names)
 
     def flush(self):
-        """Write every changed collection to PostgreSQL."""
+        """Write changed persistent collections to PostgreSQL/MySQL."""
         with self._lock:
             names = sorted(self._dirty)
             if names:
@@ -276,17 +208,6 @@ class DB:
                         cur.close()
                     finally:
                         conn.close()
-                elif store == "mongo":
-                    self._mongo_db.documents.replace_one(
-                        {"_id": n}, {"_id": n, "payload": self.data[n], "updated_at": now}, upsert=True
-                    )
-                else:
-                    # Redis is reserved for bounded operational logs.
-                    logs = self.data[n]
-                    for kind, entries in list(logs.items()):
-                        if isinstance(entries, list):
-                            logs[kind] = entries[-2000:]
-                    self._redis.set("fbi:documents:" + n, payload)
             except Exception:
                 # خطای PostgreSQL نباید بی‌صدا نادیده گرفته شود؛ در غیر این صورت
                 # ممکن است برنامه تصور کند داده ذخیره شده ولی در واقع نشده باشد.
@@ -469,8 +390,9 @@ class DB:
         self.data["history"][guid] = self.data["history"][guid][-5000:]
 
     def log(self, kind, message):
-        self.data["logs"].setdefault(kind, []).append({"t": time.time(), "x": str(message)[:3000]})
-        self.data["logs"][kind] = self.data["logs"][kind][-2000:]
+        # لاگ فقط در حافظهٔ موقت است و به دیتابیس یا فایل نوشته نمی‌شود.
+        self.data["logs"].setdefault(kind, []).append({"t": time.time(), "x": str(message)[:1000]})
+        self.data["logs"][kind] = self.data["logs"][kind][-100:]
 
     # ------------------------- بکاپ -------------------------
     def backup_make(self, guid):
