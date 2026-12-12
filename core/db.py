@@ -50,6 +50,7 @@ class DB:
         if missing:
             raise RuntimeError("اتصال این دیتابیس‌ها تنظیم نشده: " + ", ".join(missing) +
                 ". متغیرهای FBI_POSTGRES_URL / FBI_MYSQL_URL / FBI_MONGODB_URL / FBI_REDIS_URL را تنظیم کنید.")
+        self.pg_url = self.urls["postgres"]
         self._pg = None
         self._mongo_client = None
         self._mongo_db = None
@@ -289,9 +290,7 @@ class DB:
             except Exception:
                 # خطای PostgreSQL نباید بی‌صدا نادیده گرفته شود؛ در غیر این صورت
                 # ممکن است برنامه تصور کند داده ذخیره شده ولی در واقع نشده باشد.
-                if self.backend == "postgres":
-                    raise
-                continue
+                raise
 
     # ------------------------- گروه -------------------------
     def group(self, guid):
