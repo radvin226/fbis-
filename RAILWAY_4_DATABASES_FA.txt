@@ -1,0 +1,33 @@
+FBI SPLUS — چهار دیتابیس متفاوت در Railway
+================================================
+
+تقسیم‌بندی:
+- PostgreSQL: groups و users (تنظیمات گروه‌ها و اطلاعات کاربران)
+- MySQL: stats و history (آمار و تاریخچه)
+- MongoDB: learn، backups، ai_memory و campaign
+- Redis: logs (لاگ‌های عملیاتی با سقف ۲۰۰۰ مورد برای هر دسته)
+
+در Railway چهار سرویس مستقل بساز: PostgreSQL، MySQL، MongoDB و Redis.
+در Variables سرویس ربات این متغیرها را تنظیم کن و برای هرکدام از URL داخلی
+سرویس مربوطه استفاده کن:
+FBI_POSTGRES_URL
+FBI_MYSQL_URL
+FBI_MONGODB_URL
+FBI_REDIS_URL
+
+سازگاری: اگر FBI_POSTGRES_URL تنظیم نشده باشد، کد از DATABASE_URL هم استفاده می‌کند.
+برای بقیه، MYSQL_URL، MONGODB_URL/MONGO_URL و REDIS_URL به‌عنوان fallback پشتیبانی می‌شوند.
+
+مهاجرت:
+این تغییر فقط مسیر ذخیره‌سازی نسخه‌ی جدید را آماده می‌کند و اطلاعات قدیمی را
+خودکار منتقل نمی‌کند. دیتابیس قدیمی را حذف نکن. بعد از ساخت چهار سرویس،
+باید یک مهاجرت یک‌باره و قابل بررسی از جدول documents قدیمی اجرا شود.
+تا وقتی PostgreSQL قدیمی بالا نمی‌آید، مهاجرت انجام‌پذیر نیست.
+
+نکته Redis:
+اگر سرویس Redis شما persistence فعال نداشته باشد، لاگ‌ها ممکن است بعد از restart پاک شوند.
+داده‌های اصلی گروه و کاربران در PostgreSQL می‌مانند.
+
+هشدار:
+هیچ‌وقت فایل‌های داخلی PostgreSQL مثل pg_wal را دستی پاک نکن.
+فایل .env، توکن‌ها و sessionها را در GitHub قرار نده.
