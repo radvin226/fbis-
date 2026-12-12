@@ -5,36 +5,13 @@ from __future__ import annotations
 import re
 from core import ranks, utils
 from core.db import db
+from modules.guide_data import GUIDE, ALIASES
 
-GUIDE = {
-    "بات": {
-        "title": "🤖 راهنمای بات",
-        "items": [
-            ("فعال", "فعال‌سازی FBI بعد از ادمین‌کامل شدن", "فعال"),
-            ("غیرفعال", "خاموش‌کردن FBI در همان گروه", "غیرفعال"),
-            ("وضعیت", "نمایش وضعیت کلی تنظیمات گروه", "وضعیت"),
-            ("قوانین", "نمایش قوانین ذخیره‌شده", "قوانین"),
-            ("سازنده", "نمایش سازندگان و شناسه‌های رسمی FBI", "سازنده"),
-            ("مقامم", "نمایش مقام واقعی/داخلی فعلی شما", "مقامم"),
-            ("پنل / داشبورد / تنظیمات", "نمایش داشبورد مدیریت گروه", "پنل"),
-            ("اطلاعات من / مشخصات من", "نمایش مشخصات حساب شما", "اطلاعات من"),
-            ("امکانات جدید / امکانات", "لیست قابلیت‌های جدید نسخه", "امکانات جدید"),
-            ("ثبت لینک", "ثبت لینک دعوت گروه", "ثبت لینک https://..."),
-            ("حذف لینک", "حذف لینک ثبت‌شده", "حذف لینک"),
-            ("تلفن / پروفایل / عضویت", "اطلاعات تکمیلی حساب و عضویت", "پروفایل"),
-            ("هدایت پیام", "هدایت پیام‌ها طبق تنظیم", "هدایت پیام"),
-            ("ذخیره اطلاعات", "پشتیبان‌گیری اطلاعات", "ذخیره اطلاعات"),
-            ("بازیابی", "بازیابی با کد", "بازیابی کد"),
-        ],
-    },
-}
 
-ALIASES = {
-    "بات": "بات",
-}
 
 def _quote_command(command: str) -> str:
     return f"> `{str(command).replace('`', 'ʼ')}`"
+
 
 def menu_text() -> str:
     return "\n".join([
@@ -43,14 +20,27 @@ def menu_text() -> str:
         "نوع راهنما را بگویید:",
         "",
         "• `راهنما بات`",
+        "• `راهنما بن`",
+        "• `راهنما سکوت`",
+        "• `راهنما قفل`",
+        "• `راهنما آمار`",
+        "• `راهنما مدیریت`",
+        "• `راهنما گروه`",
+        "• `راهنما گزارش`",
+        "• `راهنما کال`",
+        "• `راهنما سرگرمی`",
+        "• `راهنما پیشرفته`",
+        "• `راهنما موزیک`",
         "",
         "هر دستور در خط جدا آمده و مثال واقعی دارد.",
+        "برای فهرست فشرده و چندصفحه‌ای: `راهنما 1` تا `راهنما 5`",
     ])
+
 
 def section_text(name: str) -> str:
     key = ALIASES.get(utils.normalize(name).lower())
     if not key or key not in GUIDE:
-        return "❌ این نوع راهنما وجود ندارد."
+        return "❌ این نوع راهنما وجود ندارد.\n\nیکی از این‌ها را امتحان کنید: بات، بن، سکوت، قفل، آمار، مدیریت، گروه، گزارش، کال، سرگرمی، پیشرفته، موزیک."
     section = GUIDE[key]
     lines = [section["title"], "━━━━━━━━━━━━━━━━━━━━", ""]
     for label, desc, example in section["items"]:
@@ -59,6 +49,7 @@ def section_text(name: str) -> str:
         lines.append("")
     lines.append("بازگشت: `راهنما`")
     return "\n".join(lines).strip()
+
 
 def _guide_entry(ctx):
     if not ctx.is_group or not ctx.guid:
@@ -69,6 +60,7 @@ def _guide_entry(ctx):
         entry = {"message_id": entry, "updated_at": 0.0}
         meta["shared"] = entry
     return entry if isinstance(entry, dict) else None
+
 
 async def _store_and_send(ctx, text):
     result = await ctx.reply(text, reply=False)
@@ -83,6 +75,7 @@ async def _store_and_send(ctx, text):
         }
         db.save("groups")
     return result
+
 
 async def _edit_or_send(ctx, text):
     if ctx.is_group and ctx.guid:
@@ -114,6 +107,7 @@ async def _edit_or_send(ctx, text):
                 return True
     await _store_and_send(ctx, text)
     return True
+
 
 async def handle(ctx) -> bool:
     text = utils.normalize(ctx.text)
