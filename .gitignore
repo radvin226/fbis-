@@ -1,14 +1,11 @@
 __pycache__/
-*.pyc
-*.log
-/data/
-/sessions/
-/temp/
-/downloads/
-*.sqlite3
+*.py[cod]
+*$py.class
+*.so
 .env
-
-hf_token.txt
-
-# Official cloudflared executable downloaded at runtime (verified SHA-256)
-.runtime/
+*.session
+*.session-journal
+sessions/
+sessions /
+*.log
+.DS_Store
