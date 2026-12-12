@@ -14,5 +14,3 @@ psycopg2-binary
 SpeechRecognition
 psycopg2-binary
 mysql-connector-python
-pymongo[srv]
-redis
