@@ -1161,7 +1161,7 @@ def _download_cloudflared_binary() -> str:
     asset_name = _cloudflared_asset_name(platform.system(), platform.machine())
     if not asset_name:
         raise RuntimeError("Automatic cloudflared install is unsupported on this OS/CPU. Install it manually.")
-    runtime_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".runtime")
+    runtime_dir = os.path.join(config.TEMP_DIR, ".runtime")
     os.makedirs(runtime_dir, exist_ok=True)
     target_name = "cloudflared.exe" if asset_name.endswith(".exe") else "cloudflared"
     target_path = os.path.join(runtime_dir, target_name)
@@ -1218,7 +1218,7 @@ async def _find_cloudflared() -> str | None:
     binary = shutil.which("cloudflared") or shutil.which("cloudflared.exe")
     if binary:
         return binary
-    runtime_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".runtime")
+    runtime_dir = os.path.join(config.TEMP_DIR, ".runtime")
     local = os.path.join(runtime_dir, "cloudflared.exe" if os.name == "nt" else "cloudflared")
     if os.path.isfile(local) and os.path.getsize(local) > 1024:
         return local
