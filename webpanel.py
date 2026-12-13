@@ -1529,7 +1529,25 @@ async def start(client, api, me_guid, dispatch):
     if _RUNNER is not None:
         return True
     _CLIENT, _API, _ME_GUID, _DISPATCH = client, api, str(me_guid), dispatch
-    app = web.Application(client_max_size=32 * 1024)
+    @web.middleware
+    async def github_pages_cors(request, handler):
+        origin = str(request.headers.get("Origin") or "")
+        allowed_origin = "https://radvin226.github.io"
+        if request.method == "OPTIONS":
+            if origin != allowed_origin:
+                return web.Response(status=403)
+            response = web.Response(status=204)
+        else:
+            response = await handler(request)
+        if origin == allowed_origin:
+            response.headers["Access-Control-Allow-Origin"] = allowed_origin
+            response.headers["Vary"] = "Origin"
+            response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+            response.headers["Access-Control-Max-Age"] = "600"
+        return response
+
+    app = web.Application(client_max_size=32 * 1024, middlewares=[github_pages_cors])
     from mobile_api import register_routes
     register_routes(app)
     app.router.add_get("/health", _health)
