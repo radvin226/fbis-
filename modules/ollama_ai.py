@@ -25,7 +25,7 @@ def _get_history(ctx) -> list[dict]:
         return []
     item = db.data.setdefault("ai_memory", {}).get(_memory_key(ctx), {})
     messages = item.get("messages", []) if isinstance(item, dict) else []
-    return [m for m in messages if isinstance(m, dict) and m.get("role") in {"user", "assistant"}][- _MAX_HISTORY:]
+    return [m for m in messages if isinstance(m, dict) and m.get("role") in {"user", "assistant"}][-_MAX_HISTORY:]
 
 
 def _save_history(ctx, old: list[dict], user_text: str, answer: str) -> None:
@@ -104,7 +104,7 @@ async def answer(ctx) -> str | None:
 
     timeout = aiohttp.ClientTimeout(total=max(10, int(getattr(config, "OLLAMA_TIMEOUT", 35))))
     payload = {
-        "model": str(getattr(config, "OLLAMA_MODEL", "qwen3:1.7b")),
+        "model": str(getattr(config, "OLLAMA_MODEL", "qwen3:0.6b")),
         "messages": messages,
         "stream": False,
         "options": {
