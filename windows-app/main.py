@@ -498,7 +498,7 @@ class GroupWindow(tk.Toplevel):
         book.add(locks_tab, text="قفل‌ها")
         book.add(manage_tab, text="مدیریت اعضا")
         book.add(lists_tab, text="فهرست‌ها")
-        self._build_locks(locks_tab, data.get("locks", {}))
+        self._build_locks(locks_tab, data.get("locks", {}), data.get("bio_link_mute", True))
         self._build_manage(manage_tab)
         self._build_lists(lists_tab, data)
 
@@ -510,9 +510,20 @@ class GroupWindow(tk.Toplevel):
                 messagebox.showinfo(APP_NAME, "عملیات انجام شد.", parent=self)
         self.master_app._run(lambda: self.api.post(path, payload), success)
 
-    def _build_locks(self, parent, current):
+    def _build_locks(self, parent, current, bio_link_mute=True):
         tk.Label(parent, text="فعال یا غیرفعال کردن محدودیت‌های گروه",
                  bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="e", padx=20, pady=12)
+        bio_var = tk.BooleanVar(value=bool(bio_link_mute))
+        bio_cb = tk.Checkbutton(parent, text="محدودیت لینک در بیو (قفل / باز)",
+                               variable=bio_var,
+                               command=lambda: self._post(
+                                   f"/api/mobile/groups/{self.guid}/locks",
+                                   {"lock": "bio_link_mute", "enabled": bio_var.get()},
+                                   lambda: None),
+                               bg=BG, fg="#FBBF24", selectcolor=PANEL,
+                               activebackground=BG, activeforeground=TEXT,
+                               font=("Segoe UI", 10, "bold"), anchor="e")
+        bio_cb.pack(anchor="e", padx=22, pady=(0, 8))
         grid = tk.Frame(parent, bg=BG)
         grid.pack(fill="both", expand=True, padx=20, pady=10)
         self.lock_vars = {}
