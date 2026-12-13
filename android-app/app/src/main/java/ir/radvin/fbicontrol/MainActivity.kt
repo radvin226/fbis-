@@ -113,7 +113,7 @@ private fun FBIControlApp() {
                 val arr = data.optJSONArray(key) ?: JSONArray()
                 return (0 until arr.length()).mapNotNull { i ->
                     val item = arr.optJSONObject(i) ?: return@mapNotNull null
-                    RankItem(item.optString("id"), item.optString("name"), item.optString("avatar"), item.optLong("score"), item.optString("group"))
+                    RankItem(item.optString("id"), item.optString("name"), item.optString("avatar"), item.optLong("score", item.optLong("messages")), item.optString("group"))
                 }
             }
             ranks = parseRanks("leaderboard")
