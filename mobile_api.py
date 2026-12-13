@@ -381,8 +381,9 @@ async def creator_broadcast(request):
     target = str(payload.get("target") or "both")
     if not message or target not in {"users", "groups", "both"}:
         return web.json_response({"error": "متن یا مقصد تبلیغ معتبر نیست."}, status=400)
-    users = [str(x) for x in db.data.get("users", {}) if str(x).lstrip("-").isdigit()
-             and str(x) not in {str(x) for x in getattr(panel, "_CREATOR_IDS", ())}]
+    users = [str(x) for x in db.data.get("users", {})
+             if str(x).lstrip("-").isdigit() and not subscription.is_sudo(str(x))
+             and str(x) != str(panel._ME_GUID)]
     groups = [str(gid) for gid, group in db.data.get("groups", {}).items()
               if group.get("active") and not group.get("manual_disabled")]
     sent_users = sent_groups = failed = 0
