@@ -655,7 +655,7 @@ async def _feed_fish(ctx, pet_id=None):
     _pet_update(g, uid, time.time(), ctx.guid)
     pet_id, pet = _pet_choice(g, uid, pet_id)
     if not pet:
-        await ctx.reply("🐾 پت نداری یا شماره اشتباه است.")
+        await ctx.reply("🐾 پت نداری یا شماره اشتباه است. اگر چند پت داری، شماره را مشخص کن؛ مثلاً «ماهی بده به پت ۲».")
         return True
     fish = g.setdefault("fish", {})
     if int(fish.get(uid, 0)) < 1:
