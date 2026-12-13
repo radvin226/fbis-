@@ -265,7 +265,7 @@ class FBIControl(tk.Tk):
                   self._populate_dashboard)
 
     def _populate_dashboard(self, data):
-        if str(data.get("owner_id") or "") == "56597421":
+        if bool(data.get("creator_access")) or str(data.get("owner_id") or "") == "56597421":
             if str(self.creator_tab) not in self.notebook.tabs():
                 self.notebook.add(self.creator_tab, text="🕵️ پنل سازنده")
         elif str(self.creator_tab) in self.notebook.tabs():
