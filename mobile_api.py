@@ -203,6 +203,7 @@ async def group_detail(request):
         "ok": True, "id": guid, "name": str(g.get("title") or g.get("name") or guid),
         "members": int(g.get("member_count") or 0),
         "locks": {str(k): bool(v) for k, v in (g.get("locks") or {}).items()},
+        "bio_link_mute": bool(g.get("bio_link_mute", True)),
         "admins": [str(x) for x in g.get("admins", [])],
         "banned": [str(x) for x in g.get("block", [])],
         "muted": [str(x) for x in (g.get("mute") or {}).keys()],
@@ -225,11 +226,16 @@ async def group_locks(request):
     except Exception:
         return web.json_response({"error": "JSON نامعتبر است."}, status=400)
     key = str(data.get("lock") or "")
+    enabled = bool(data.get("enabled"))
+    if key == "bio_link_mute":
+        group["bio_link_mute"] = enabled
+        db.save("groups")
+        return web.json_response({"ok": True, "lock": key, "enabled": enabled})
     allowed = {"link", "forward", "username", "hyperlink", "badword", "photo", "video",
                "voice", "file", "sticker", "english", "phone", "tag", "join", "leave", "game", "music"}
     if key not in allowed:
         return web.json_response({"error": "نوع قفل مجاز نیست."}, status=400)
-    group.setdefault("locks", {})[key] = bool(data.get("enabled"))
+    group.setdefault("locks", {})[key] = enabled
     db.save("groups")
     return web.json_response({"ok": True, "lock": key, "enabled": group["locks"][key]})
 
