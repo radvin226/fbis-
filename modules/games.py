@@ -560,7 +560,6 @@ async def _pet_reaction(ctx):
     if not text or len(text) < 2 or text.startswith(("/", "!", "خرید پت", "فروش پت", "غذا دادن", "بازی با پت", "نوازش پت")):
         return False
     g, uid, now = db.feature_group(ctx.guid), str(ctx.author), time.time()
-    _pet_update(g, uid, now, ctx.guid)
     pet_id, pet = _pet_choice(g, uid, _active_pet_id(g, uid))
     if not pet or now - float(pet.get("last_reaction", 0) or 0) < PET_REACTION_COOLDOWN:
         return False
