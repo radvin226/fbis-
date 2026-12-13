@@ -151,6 +151,10 @@ PV_REQUIRE_LINK_MESSAGE = True
 PV_QUOTE_REPLIES = True
 PV_SPLUS_ONLY_DOMAINS = ("splus.ir", "splusapp.ir", "splusplus.ir")
 
+# ========================= Developer API =========================
+# Empty key disables all /api/v1 endpoints.
+DEVELOPER_API_KEY = os.getenv("FBI_DEVELOPER_API_KEY", "").strip()
+
 # ========================= Hugging Face AI =========================
 HF_TOKEN = os.getenv("HF_TOKEN", "").strip()
 HF_MODEL = os.getenv("HF_MODEL", "Qwen/Qwen3-4B-Instruct-2507:cheapest").strip()
