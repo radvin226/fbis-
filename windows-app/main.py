@@ -214,12 +214,14 @@ class FBIControl(tk.Tk):
         self.groups_tab = tk.Frame(self.notebook, bg=BG)
         self.points_tab = tk.Frame(self.notebook, bg=BG)
         self.chatters_tab = tk.Frame(self.notebook, bg=BG)
+        self.creator_tab = tk.Frame(self.notebook, bg=BG)
         self.notebook.add(self.groups_tab, text="گروه‌های من")
         self.notebook.add(self.points_tab, text="رتبه‌بندی امتیاز")
         self.notebook.add(self.chatters_tab, text="فعال‌ترین کاربران")
         self._build_groups_tab()
         self._build_rank_tab(self.points_tab, "leaderboard")
         self._build_rank_tab(self.chatters_tab, "top_chatters")
+        self._build_creator_tab()
 
     def _build_groups_tab(self):
         top = tk.Frame(self.groups_tab, bg=BG)
@@ -263,6 +265,11 @@ class FBIControl(tk.Tk):
                   self._populate_dashboard)
 
     def _populate_dashboard(self, data):
+        if str(data.get("owner_id") or "") == "56597421":
+            if str(self.creator_tab) not in self.notebook.tabs():
+                self.notebook.add(self.creator_tab, text="🕵️ پنل سازنده")
+        elif str(self.creator_tab) in self.notebook.tabs():
+            self.notebook.forget(self.creator_tab)
         self.groups = data.get("groups", [])
         for item in self.group_tree.get_children():
             self.group_tree.delete(item)
@@ -281,6 +288,164 @@ class FBIControl(tk.Tk):
         for index, row in enumerate(rows, 1):
             tree.insert("", "end", values=(index, row.get("name", ""),
                                            row.get("id", ""), row.get("score", 0)))
+
+    def _build_creator_tab(self):
+        outer = tk.Frame(self.creator_tab, bg=BG)
+        outer.pack(fill="both", expand=True, padx=16, pady=14)
+        title = tk.Frame(outer, bg="#1A2140", padx=18, pady=14)
+        title.pack(fill="x", pady=(0, 12))
+        self._label(title, "🕵️ FBI — پنل سازنده", 18, TEXT, True, bg="#1A2140").pack(anchor="e")
+        self._label(title, "دسترسی ویژه سازنده اصلی · شناسه 56597421", 9, "#B7A8FF", bg="#1A2140").pack(anchor="e", pady=(4, 0))
+
+        book = ttk.Notebook(outer)
+        book.pack(fill="both", expand=True)
+        subs = tk.Frame(book, bg=BG)
+        ops = tk.Frame(book, bg=BG)
+        broadcast = tk.Frame(book, bg=BG)
+        book.add(subs, text="اشتراک‌ها")
+        book.add(ops, text="عملیات گروهی")
+        book.add(broadcast, text="تبلیغات و اطلاع‌رسانی")
+
+        card = tk.Frame(subs, bg=PANEL, padx=16, pady=14)
+        card.pack(fill="x", pady=10)
+        self._label(card, "مدیریت اشتراک گروه", 13, PURPLE, True, bg=PANEL).pack(anchor="e")
+        row = tk.Frame(card, bg=PANEL)
+        row.pack(fill="x", pady=8)
+        self.creator_group_id = tk.Entry(row, bg="#0B1220", fg=TEXT, insertbackground=TEXT,
+                                         relief="flat", justify="center", font=("Segoe UI", 11))
+        self.creator_group_id.pack(side="right", fill="x", expand=True, padx=5, ipady=8)
+        self.creator_group_id.insert(0, "آیدی گروه")
+        self.creator_days = tk.Entry(row, bg="#0B1220", fg=TEXT, insertbackground=TEXT,
+                                     relief="flat", justify="center", width=10, font=("Segoe UI", 11))
+        self.creator_days.pack(side="right", padx=5, ipady=8)
+        self.creator_days.insert(0, "30")
+        actions = tk.Frame(card, bg=PANEL)
+        actions.pack(fill="x", pady=5)
+        self._button(actions, "تمدید اشتراک", self._creator_renew).pack(side="right", padx=4)
+        self._button(actions, "هدیه تکی", self._creator_gift_one).pack(side="right", padx=4)
+        self._button(actions, "لغو اشتراک گروه", self._creator_cancel_one, color="#7F1D1D").pack(side="right", padx=4)
+
+        global_card = tk.Frame(subs, bg=PANEL, padx=16, pady=14)
+        global_card.pack(fill="x", pady=8)
+        self._label(global_card, "عملیات سراسری", 13, PURPLE, True, bg=PANEL).pack(anchor="e")
+        self._button(global_card, "هدیه اشتراک سراسری", self._creator_gift_all).pack(side="right", padx=5, pady=8)
+        self._button(global_card, "لغو اشتراک سراسری", self._creator_cancel_all, color="#7F1D1D").pack(side="right", padx=5, pady=8)
+
+        op_card = tk.Frame(ops, bg=PANEL, padx=16, pady=14)
+        op_card.pack(fill="both", expand=True, pady=10)
+        self._label(op_card, "شناسه کاربر برای برکناری", 11, TEXT, True, bg=PANEL).pack(anchor="e")
+        self.creator_target_id = tk.Entry(op_card, bg="#0B1220", fg=TEXT, insertbackground=TEXT,
+                                          relief="flat", justify="center", font=("Segoe UI", 11))
+        self.creator_target_id.pack(fill="x", pady=6, ipady=8)
+        self._button(op_card, "برکناری کاربر", self._creator_remove_user, color="#7F1D1D").pack(anchor="e", pady=(0, 10))
+        self._label(op_card, "دسترسی سریع", 12, PURPLE, True, bg=PANEL).pack(anchor="e", pady=(6, 8))
+        quick = tk.Frame(op_card, bg=PANEL)
+        quick.pack(fill="both", expand=True)
+        commands = [
+            ("/owner", "پنل سازنده و کد اپ"), ("لیست ادمین", "لیست ادمین"),
+            ("لیست ویژه", "لیست ویژه"), ("مقامم", "مقامم"),
+            ("زیرپرچم من", "زیرپرچم من"), ("لغو زیرپرچم", "لغو زیرپرچم"),
+            ("لیست زیرپرچم", "لیست زیرپرچم"), ("فعال سازی سراسری", "فعال‌سازی سراسری"),
+            ("عضویت مالکان", "عضویت مالکان"), ("وضعیت عضویت مالکان", "وضعیت عضویت مالکان"),
+            ("لغو اشتراک", "لغو اشتراک")
+        ]
+        for index, (command, label) in enumerate(commands):
+            self._button(quick, label, lambda cmd=command: self._creator_command(cmd),
+                         color=PANEL_2 if command != "لغو اشتراک" else "#7F1D1D").grid(
+                             row=index // 3, column=2 - index % 3, sticky="ew", padx=5, pady=5)
+        for col in range(3):
+            quick.grid_columnconfigure(col, weight=1)
+
+        ad_card = tk.Frame(broadcast, bg=PANEL, padx=16, pady=14)
+        ad_card.pack(fill="both", expand=True, pady=10)
+        self._label(ad_card, "متن تبلیغ یا اطلاع‌رسانی", 12, TEXT, True, bg=PANEL).pack(anchor="e")
+        self.creator_message = tk.Text(ad_card, height=8, bg="#0B1220", fg=TEXT,
+                                       insertbackground=TEXT, relief="flat",
+                                       font=("Segoe UI", 10), wrap="word")
+        self.creator_message.pack(fill="both", expand=True, pady=8)
+        target_row = tk.Frame(ad_card, bg=PANEL)
+        target_row.pack(fill="x")
+        self.creator_target = tk.StringVar(value="both")
+        for value, label in [("both", "پیوی و گروه"), ("users", "فقط پیوی"), ("groups", "فقط گروه")]:
+            tk.Radiobutton(target_row, text=label, value=value, variable=self.creator_target,
+                           bg=PANEL, fg=TEXT, selectcolor=PANEL_2, activebackground=PANEL,
+                           activeforeground=TEXT).pack(side="right", padx=8)
+        buttons = tk.Frame(ad_card, bg=PANEL)
+        buttons.pack(fill="x", pady=8)
+        self._button(buttons, "ارسال تبلیغات", self._creator_broadcast).pack(side="right", padx=4)
+        self._button(buttons, "اطلاع‌رسانی", self._creator_announcement, color=PANEL_2).pack(side="right", padx=4)
+        self._label(ad_card, "نتیجه ارسال در همین پنل و پیوی FBI اعلام می‌شود.", 9, MUTED, bg=PANEL).pack(anchor="e")
+
+    def _creator_command(self, command):
+        self._run(lambda: self.api.post("/api/mobile/creator/command", {"command": command}),
+                  lambda result: messagebox.showinfo(APP_NAME, result.get("message", "دستور ارسال شد."), parent=self))
+
+    def _creator_renew(self):
+        guid, days = self.creator_group_id.get().strip(), self.creator_days.get().strip()
+        if not guid or not guid.lstrip("-").isdigit() or not days.isdigit():
+            messagebox.showwarning(APP_NAME, "آیدی گروه و تعداد روز معتبر وارد کن.", parent=self)
+            return
+        if not messagebox.askyesno(APP_NAME, f"اشتراک گروه {guid} برای {days} روز تمدید شود؟", parent=self):
+            return
+        def work():
+            self.api.post("/api/mobile/creator/command", {"command": f"تمدید اشتراک {guid}"})
+            return self.api.post("/api/mobile/creator/command", {"command": days})
+        self._run(work, lambda result: messagebox.showinfo(APP_NAME, result.get("message", "درخواست تمدید ارسال شد؛ نتیجه در پیوی FBI می‌آید."), parent=self))
+
+    def _creator_gift_one(self):
+        guid, days = self.creator_group_id.get().strip(), self.creator_days.get().strip()
+        if not guid or not guid.lstrip("-").isdigit() or not days.isdigit():
+            messagebox.showwarning(APP_NAME, "آیدی گروه و تعداد روز معتبر وارد کن.", parent=self)
+            return
+        self._creator_command(f"هدیه اشتراک تکی {guid} {days}")
+
+    def _creator_cancel_one(self):
+        guid = self.creator_group_id.get().strip()
+        if not guid or not guid.lstrip("-").isdigit():
+            messagebox.showwarning(APP_NAME, "آیدی گروه معتبر وارد کن.", parent=self)
+            return
+        if messagebox.askyesno(APP_NAME, f"اشتراک گروه {guid} لغو شود؟", parent=self):
+            self._creator_command(f"لغو اشتراک {guid}")
+
+    def _creator_gift_all(self):
+        days = self.creator_days.get().strip()
+        if not days.isdigit():
+            messagebox.showwarning(APP_NAME, "تعداد روز معتبر وارد کن.", parent=self)
+            return
+        if messagebox.askyesno(APP_NAME, f"برای گروه‌های مشمول {days} روز اشتراک هدیه داده شود؟", parent=self):
+            self._creator_command(f"هدیه اشتراک سراسری {days}")
+
+    def _creator_cancel_all(self):
+        if messagebox.askyesno(APP_NAME, "لغو اشتراک سراسری اجرا شود؟", parent=self):
+            self._creator_command("لغو اشتراک")
+
+    def _creator_remove_user(self):
+        target = self.creator_target_id.get().strip()
+        if not target or not target.lstrip("-").isdigit():
+            messagebox.showwarning(APP_NAME, "شناسه کاربر معتبر وارد کن.", parent=self)
+            return
+        if messagebox.askyesno(APP_NAME, f"کاربر {target} برکنار شود؟", parent=self):
+            self._creator_command(f"برکناری {target}")
+
+    def _creator_broadcast(self):
+        message = self.creator_message.get("1.0", "end").strip()
+        if not message:
+            messagebox.showwarning(APP_NAME, "متن تبلیغ را وارد کن.", parent=self)
+            return
+        if not messagebox.askyesno(APP_NAME, "تبلیغ برای مقصد انتخاب‌شده ارسال شود؟", parent=self):
+            return
+        self._run(lambda: self.api.post("/api/mobile/creator/broadcast",
+                                        {"message": message, "target": self.creator_target.get()}),
+                  lambda result: messagebox.showinfo(APP_NAME,
+                      f"ارسال تمام شد\nپیوی: {result.get('sent_users', 0)}\nگروه: {result.get('sent_groups', 0)}\nناموفق: {result.get('failed', 0)}",
+                      parent=self))
+
+    def _creator_announcement(self):
+        message = self.creator_message.get("1.0", "end").strip()
+        if not message:
+            messagebox.showwarning(APP_NAME, "متن اطلاع‌رسانی را وارد کن.", parent=self)
+            return
+        self._creator_command("اطلاع رسانی " + message)
 
     def _add_group(self):
         value = simpledialog.askstring("افزودن گروه", "شناسه گروه ثبت‌شده را وارد کن:", parent=self)
