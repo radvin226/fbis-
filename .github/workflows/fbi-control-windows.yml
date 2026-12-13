@@ -4,11 +4,13 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            windows-app
-          sparse-checkout-cone-mode: true
+      - name: Download Windows app sources
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force windows-app/assets | Out-Null
+          Invoke-WebRequest "https://raw.githubusercontent.com/radvin226/fbis-/main/windows-app/main.py" -OutFile "windows-app/main.py"
+          Invoke-WebRequest "https://raw.githubusercontent.com/radvin226/fbis-/main/windows-app/requirements.txt" -OutFile "windows-app/requirements.txt"
+          Invoke-WebRequest "https://raw.githubusercontent.com/radvin226/fbis-/main/android-app/app/src/main/res/drawable/fbi_logo.png" -OutFile "windows-app/assets/fbi_logo.jpg"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
