@@ -15,4 +15,4 @@ jobs:
           python-version: "3.12"
       - name: Compile changed application modules
         run: |
-          python -m py_compile config.py main.py webpanel.py modules/misc.py modules/hf_ai.py modules/ollama_ai.py modules/elite_features.py
+          python -m py_compile config.py core/db.py main.py webpanel.py modules/games.py modules/misc.py modules/hf_ai.py modules/ollama_ai.py modules/elite_features.py
