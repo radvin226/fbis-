@@ -69,6 +69,8 @@ FEATURES = {
     "ai_chat": "گفت‌وگوی بدون دستور",
     "ai_behavior": "رفتار سخنگو",
     "sassy": "لحن شوخ",
+    "ghost_shield": "Ghost Shield ضداسپم",
+    "anti_raid_enabled": "محافظت ضدرید",
 }
 
 LOCK_LABELS = {
