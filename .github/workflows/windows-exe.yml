@@ -1,0 +1,41 @@
+name: Build FBI CONTROL Windows
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "windows-app/**"
+      - ".github/workflows/windows-exe.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r windows-app/requirements.txt pyinstaller
+      - name: Download app logo
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force windows-app/assets | Out-Null
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/radvin226/fbis-/main/android-app/app/src/main/res/drawable/fbi_logo.png" -OutFile "windows-app/assets/fbi_logo.jpg"
+      - name: Build Windows icon
+        run: |
+          python -c "from PIL import Image; im=Image.open('windows-app/assets/fbi_logo.jpg').convert('RGBA'); im.save('windows-app/assets/fbi_logo.ico', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
+      - name: Build EXE
+        working-directory: windows-app
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name FBI-CONTROL --icon assets/fbi_logo.ico --add-data "assets/fbi_logo.jpg;assets" main.py
+      - name: Upload Windows EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: FBI-CONTROL-Windows
+          path: windows-app/dist/FBI-CONTROL.exe
+          if-no-files-found: error
+          retention-days: 14
