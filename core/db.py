@@ -429,7 +429,7 @@ class DB:
                 if group_locks.get(lock_key) is not True:
                     group_locks[lock_key] = True
                     changed = True
-            if groups[guid].get("bio_link_mute") is not True:
+            if "bio_link_mute" not in groups[guid]:
                 groups[guid]["bio_link_mute"] = True
                 changed = True
             if groups[guid].get("max_warn") != 3:
