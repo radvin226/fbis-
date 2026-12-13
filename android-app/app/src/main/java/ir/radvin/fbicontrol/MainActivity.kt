@@ -198,12 +198,20 @@ private fun FBIControlApp() {
                     },
                     onAdd = { showAdd = true },
                     onAddSubmit = { id ->
-                        busy = true
-                        try {
-                            api.post(server, "/api/mobile/groups", JSONObject().put("group_id", id), token)
-                            newGroupId = ""; showAdd = false; refresh()
-                        } catch (e: Exception) { error = e.message ?: "افزودن گروه انجام نشد" }
-                        busy = false
+                        scope.launch {
+                            busy = true
+                            try {
+                                api.post(server, "/api/mobile/groups", JSONObject().put("group_id", id), token)
+                                newGroupId = ""
+                                showAdd = false
+                                refresh()
+                                error = ""
+                            } catch (e: Exception) {
+                                error = e.message ?: "افزودن گروه انجام نشد"
+                            } finally {
+                                busy = false
+                            }
+                        }
                     },
                     onLogout = { scope.launch { try { api.post(server, "/api/mobile/auth/logout", JSONObject(), token) } catch (_: Exception) { }; token = null; groups = emptyList(); ranks = emptyList(); chatterRanks = emptyList(); groupRanks = emptyList() } }
                 )
