@@ -2930,23 +2930,14 @@ class API:
             if id(obj) in seen:
                 return None
             seen.add(id(obj))
-            # Prefer explicit call identifiers over generic object IDs.
-            for names in (("slug", "call_slug", "voice_chat_id", "group_call_id", "call_id"),
-                          ("id",)):
-                value = _val(obj, *names, default=None)
-                if value not in (None, "", False):
-                    if isinstance(value, (str, int)) and str(value).strip():
-                        return str(value)
+            explicit = _val(obj, "slug", "call_slug", "voice_chat_id", "group_call_id", "call_id", default=None)
+            if explicit not in (None, "", False) and isinstance(explicit, (str, int)):
+                return str(explicit)
+            children = []
             if isinstance(obj, dict):
-                for value in obj.values():
-                    found = extract_slug(value, depth + 1, seen)
-                    if found:
-                        return found
+                children = list(obj.values())
             elif isinstance(obj, (list, tuple)):
-                for value in obj:
-                    found = extract_slug(value, depth + 1, seen)
-                    if found:
-                        return found
+                children = list(obj)
             else:
                 for attr in ("group_voice_chat_update", "voice_chat", "call", "result", "data", "update", "response"):
                     try:
@@ -2954,9 +2945,19 @@ class API:
                     except Exception:
                         value = None
                     if value is not None:
-                        found = extract_slug(value, depth + 1, seen)
-                        if found:
-                            return found
+                        children.append(value)
+                attrs = getattr(obj, "__dict__", None)
+                if isinstance(attrs, dict):
+                    children.append(attrs)
+            for value in children:
+                found = extract_slug(value, depth + 1, seen)
+                if found:
+                    return found
+            # Generic id is only a last resort on a leaf, never an update envelope.
+            if not children:
+                value = _val(obj, "id", default=None)
+                if isinstance(value, (str, int)) and str(value).strip():
+                    return str(value)
             return None
 
         call_title = (str(title).strip() if title else "") or "FBI"
