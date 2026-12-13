@@ -1515,6 +1515,8 @@ async def start(client, api, me_guid, dispatch):
         return True
     _CLIENT, _API, _ME_GUID, _DISPATCH = client, api, str(me_guid), dispatch
     app = web.Application(client_max_size=32 * 1024)
+    from mobile_api import register_routes
+    register_routes(app)
     app.router.add_get("/health", _health)
     app.router.add_get("/api/v1/status", _developer_api_status)
     app.router.add_get("/api/v1/dashboard", _developer_api_status)
