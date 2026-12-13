@@ -3,6 +3,7 @@ package ir.radvin.fbicontrol
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,6 +16,8 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -225,7 +228,9 @@ private fun LoginScreen(
     busy: Boolean, error: String, onLogin: () -> Unit
 ) {
     var localBusy by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Image(painter = painterResource(R.drawable.fbi_logo), contentDescription = "FBI CONTROL logo",
+            modifier = Modifier.size(132.dp), contentScale = ContentScale.Fit)
         Text("FBI", color = Purple, fontSize = 42.sp, fontWeight = FontWeight.Black)
         Text("CONTROL", color = TextMain, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Text("پنل مدیریت امن بات", color = Muted, modifier = Modifier.padding(top = 6.dp, bottom = 28.dp))
@@ -256,7 +261,11 @@ private fun MainDashboard(
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column { Text("FBI CONTROL", color = Purple, fontWeight = FontWeight.Black, fontSize = 22.sp); Text("مدیریت هوشمند گروه‌ها", color = Muted, fontSize = 12.sp) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painter = painterResource(R.drawable.fbi_logo), contentDescription = "FBI CONTROL logo",
+                    modifier = Modifier.size(46.dp), contentScale = ContentScale.Fit)
+                Column(Modifier.padding(start = 10.dp)) { Text("FBI CONTROL", color = Purple, fontWeight = FontWeight.Black, fontSize = 22.sp); Text("مدیریت هوشمند گروه‌ها", color = Muted, fontSize = 12.sp) }
+            }
             Row { IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, null, tint = TextMain) }; IconButton(onClick = onLogout) { Icon(Icons.Default.Logout, null, tint = TextMain) } }
         }
         if (error.isNotBlank()) Text(error, color = Color(0xFFF87171), modifier = Modifier.padding(horizontal = 18.dp))
