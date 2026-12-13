@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import re
+import base64
+import io
+import os
+import tempfile
 import config
 import time
 from collections import Counter
@@ -257,6 +261,99 @@ async def _admin_advice(ctx, question, g):
     return True
 
 
+
+async def handle_private_profile_frame(ctx) -> bool:
+    """Register user-provided transparent PNG frames; persist image bytes in MySQL."""
+    if not ctx.is_private or not ctx.author or not ctx.update.photo:
+        return False
+    caption = (ctx.raw_text or "").strip()
+    match = re.fullmatch(r"(?:ثبت قاب|ساخت قاب)\s+([\w\- ]{2,24})", caption, re.UNICODE)
+    if not match:
+        await ctx.reply("برای ثبت قاب، عکس PNG شفاف را با کپشن «ثبت قاب نام» در همین گفت‌وگو بفرست.")
+        return True
+    media = getattr(ctx.update, "media", None)
+    if media is None:
+        original = getattr(ctx.update, "original_update", None)
+        media = getattr(original, "media", None) if original is not None else None
+    if media is None:
+        await ctx.err("اطلاعات فایل تصویر از پیام دریافت نشد؛ تصویر را به‌صورت فایل/عکس PNG بفرست.")
+        return True
+    path = None
+    try:
+        fd, path = tempfile.mkstemp(prefix="fbi_frame_", suffix=".png")
+        os.close(fd)
+        result = await ctx.api.call("download_media", media, file_path=path)
+        if not os.path.isfile(path) or os.path.getsize(path) < 80:
+            raise ValueError("download failed")
+        if os.path.getsize(path) > 2 * 1024 * 1024:
+            raise ValueError("too large")
+        from PIL import Image
+        with Image.open(path) as source:
+            source.load()
+            if source.format != "PNG" or "A" not in source.getbands():
+                raise ValueError("not transparent PNG")
+            if source.getchannel("A").getextrema() == (255, 255):
+                raise ValueError("no transparent area")
+            if not (128 <= source.width <= 2048 and 128 <= source.height <= 2048):
+                raise ValueError("bad dimensions")
+            frame = source.convert("RGBA").resize((640, 640), Image.Resampling.LANCZOS)
+            buffer = io.BytesIO()
+            frame.save(buffer, format="PNG", optimize=True)
+        encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+        all_frames = db.data.setdefault("feature_data", {}).setdefault("__profile_frames__", {})
+        user_frames = all_frames.setdefault(str(ctx.author), {})
+        name = match.group(1).strip()
+        user_frames[name] = {"image_base64": encoded, "created_at": time.time()}
+        db.save("feature_data")
+        await ctx.reply(
+            f"✅ قاب «{name}» ثبت شد.\\n"
+            "در گروه «خرید قاب پروفایل» را انجام بده و سپس «قاب فعال "
+            + name + "» را بفرست."
+        )
+    except Exception as exc:
+        reason = str(exc)
+        if "too large" in reason:
+            await ctx.err("حجم قاب باید حداکثر ۲ مگابایت باشد.")
+        elif "not transparent PNG" in reason or "no transparent area" in reason:
+            await ctx.err("قاب باید PNG شفاف باشد و قسمت‌های خالی داشته باشد تا عکس از زیر آن دیده شود.")
+        elif "bad dimensions" in reason:
+            await ctx.err("ابعاد تصویر باید بین ۱۲۸×۱۲۸ و ۲۰۴۸×۲۰۴۸ پیکسل باشد.")
+        else:
+            await ctx.err("قاب دریافت نشد. دوباره یک فایل PNG شفاف معتبر را با کپشن ثبت قاب نام بفرست.")
+    finally:
+        if path and os.path.exists(path):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    return True
+
+
+async def handle_private_profile_frame_commands(ctx) -> bool:
+    if not ctx.is_private or not ctx.author:
+        return False
+    text = (ctx.text or "").strip()
+    frames = db.data.get("feature_data", {}).get("__profile_frames__", {}) or {}
+    owned = frames.get(str(ctx.author), {})
+    if text in ("قاب‌های من", "قاب های من"):
+        await ctx.reply("🖼 قاب‌های اختصاصی تو:\\n" + (
+            "\\n".join("• " + name for name in sorted(owned)) if owned
+            else "هنوز قابی ثبت نکرده‌ای. PNG شفاف را با کپشن «ثبت قاب نام» بفرست."
+        ))
+        return True
+    match = re.fullmatch(r"حذف قاب\\s+([\\w\\- ]{2,24})", text, re.UNICODE)
+    if match:
+        name = match.group(1).strip()
+        if name not in owned:
+            await ctx.err("قابی با این نام پیدا نشد.")
+        else:
+            owned.pop(name, None)
+            db.save("feature_data")
+            await ctx.ok(f"قاب «{name}» حذف شد.")
+        return True
+    return False
+
+
 async def handle(ctx):
     if not ctx.is_group or not ctx.guid or not ctx.author:
         return False
@@ -410,6 +507,38 @@ async def handle(ctx):
             inventory.append(item)
             db.save_feature_group(ctx.guid, g)
             await ctx.ok(f"«{item}» خریداری شد.")
+        return True
+
+    if text in ("قاب‌های من", "قاب های من"):
+        owned = (db.data.get("feature_data", {}).get("__profile_frames__", {}) or {}).get(uid, {})
+        await ctx.reply("🖼 قاب‌های اختصاصی تو:\n" + (
+            "\n".join("• " + name for name in sorted(owned)) if owned
+            else "هنوز قابی ثبت نکرده‌ای؛ در PV بات PNG شفاف را با کپشن «ثبت قاب نام» بفرست."
+        ))
+        return True
+
+    m = re.fullmatch(r"قاب فعال\s+([\w\- ]{2,24})", text, re.UNICODE)
+    if m:
+        if "قاب پروفایل" not in (g.get("inventory") or {}).get(uid, []):
+            await ctx.err("ابتدا «قاب پروفایل» را از فروشگاه بخرید.")
+            return True
+        name = m.group(1).strip()
+        owned = (db.data.get("feature_data", {}).get("__profile_frames__", {}) or {}).get(uid, {})
+        if name not in owned:
+            await ctx.err("این قاب در فهرست قاب‌های اختصاصی تو نیست؛ دستور «قاب‌های من» را ببین.")
+        else:
+            g.setdefault("active_profile_frames", {})[uid] = name
+            db.save_feature_group(ctx.guid, g)
+            await ctx.ok(f"قاب «{name}» برای آمار پروفایلت فعال شد.")
+        return True
+
+    if text in ("قاب پیش‌فرض", "قاب پیش فرض"):
+        if "قاب پروفایل" not in (g.get("inventory") or {}).get(uid, []):
+            await ctx.err("ابتدا «قاب پروفایل» را از فروشگاه بخرید.")
+        else:
+            g.setdefault("active_profile_frames", {}).pop(uid, None)
+            db.save_feature_group(ctx.guid, g)
+            await ctx.ok("قاب پیش‌فرض طلایی فعال شد.")
         return True
 
     m = re.fullmatch(r"انتقال سکه (\d+)", text)
