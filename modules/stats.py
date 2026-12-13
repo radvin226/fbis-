@@ -221,9 +221,10 @@ async def _user_stat(ctx, guid):
             feature_data = db.feature_group(ctx.guid)
             inventory = (feature_data.get("inventory") or {}).get(guid, [])
             if "قاب پروفایل" in inventory:
-                custom_frames = feature_data.get("custom_profile_frames") or {}
-                custom_frame = custom_frames.get(guid)
-                frame_data = custom_frame.get("image_base64") if isinstance(custom_frame, dict) else None
+                active_name = (feature_data.get("active_profile_frames") or {}).get(guid)
+                owned_frames = (db.data.get("feature_data", {}).get("__profile_frames__", {}) or {}).get(guid, {})
+                selected_frame = owned_frames.get(active_name) if active_name else None
+                frame_data = selected_frame.get("image_base64") if isinstance(selected_frame, dict) else None
                 framed_avatar = _profile_frame(avatar, guid, frame_data=frame_data)
             await ctx.api.send_photo(ctx.guid, framed_avatar or avatar, caption, ctx.message_id)
         finally:
