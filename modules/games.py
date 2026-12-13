@@ -390,6 +390,9 @@ def _pet_choice(g, uid, choice=None):
     user_pets = _user_pets(g, uid)
     if not user_pets:
         return None, None
+    # وقتی چند پت وجود دارد، برای غذا/بازی/نوازش شماره باید صریح باشد.
+    if choice is None and len(user_pets) > 1:
+        return None, None
     pet_id = str(choice) if choice else _active_pet_id(g, uid, user_pets)
     return (pet_id, user_pets[pet_id]) if pet_id in user_pets else (None, None)
 
@@ -512,7 +515,7 @@ async def _feed(ctx, pet_id=None):
     _pet_update(g, uid, time.time(), ctx.guid)
     pet_id, pet = _pet_choice(g, uid, pet_id)
     if not pet:
-        await ctx.reply("🐾 پت نداری یا شماره اشتباه است؛ «پت من» را ببین.")
+        await ctx.reply("🐾 پت نداری یا شماره اشتباه است. اگر چند پت داری، شماره را مشخص کن؛ مثلاً «غذا دادن ۲».")
         return True
     if pet["hunger"] >= 90:
         await ctx.reply(f"🍗 {pet['name']} سیر است.")
@@ -532,7 +535,7 @@ async def _pet_action(ctx, kind, pet_id=None):
     _pet_update(g, uid, now, ctx.guid)
     pet_id, pet = _pet_choice(g, uid, pet_id)
     if not pet:
-        await ctx.reply("🐾 پت نداری یا شماره اشتباه است.")
+        await ctx.reply("🐾 پت نداری یا شماره اشتباه است. اگر چند پت داری، شماره را مشخص کن؛ مثلاً «بازی با پت ۲».")
         return True
     if kind == "play":
         cooldown, gain, label = PET_PLAY_COOLDOWN, PET_PLAY_HAPPY, "بازی"
@@ -558,7 +561,7 @@ async def _pet_reaction(ctx):
         return False
     g, uid, now = db.feature_group(ctx.guid), str(ctx.author), time.time()
     _pet_update(g, uid, now, ctx.guid)
-    pet_id, pet = _pet_choice(g, uid)
+    pet_id, pet = _pet_choice(g, uid, _active_pet_id(g, uid))
     if not pet or now - float(pet.get("last_reaction", 0) or 0) < PET_REACTION_COOLDOWN:
         return False
     kind = int(pet["kind"])
