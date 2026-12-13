@@ -363,6 +363,51 @@ async def handle(ctx) -> bool:
     text = ctx.text
     g = ctx.g
 
+    # ---- محدودیت لینک در بیوی اعضا
+    bio_commands = {
+        "قفل بیو": True,
+        "قفل بیو روشن": True,
+        "بیو قفل": True,
+        "باز کردن قفل بیو": False,
+        "بازکردن قفل بیو": False,
+        "باز کردن بیو": False,
+        "بازکردن بیو": False,
+        "قفل بیو خاموش": False,
+        "بیو باز": False,
+    }
+    normalized_text = utils.normalize(text or "").strip()
+    if normalized_text in bio_commands:
+        if ctx.rank < ranks.OWNER:
+            return await _deny(ctx, "مالک گروه")
+        enabled = bio_commands[normalized_text]
+        previous = bool(g.get("bio_link_mute", True))
+        g["bio_link_mute"] = enabled
+        db.save("groups")
+        if previous != enabled:
+            await ctx.ok(
+                "🔒 محدودیت لینک در بیوی اعضا فعال شد."
+                if enabled else
+                "🔓 محدودیت لینک در بیوی اعضا غیرفعال شد."
+            )
+        else:
+            await ctx.reply(
+                "🔒 محدودیت لینک در بیو از قبل فعال است."
+                if enabled else
+                "🔓 محدودیت لینک در بیو از قبل غیرفعال است."
+            )
+        return True
+
+    if normalized_text in ("وضعیت قفل بیو", "وضعیت بیو"):
+        if ctx.rank < ranks.ADMIN:
+            return False
+        state = bool(g.get("bio_link_mute", True))
+        await ctx.reply(
+            "🔒 محدودیت لینک در بیو: فعال"
+            if state else
+            "🔓 محدودیت لینک در بیو: غیرفعال"
+        )
+        return True
+
     # ---- لیست قفل
     if text in ("لیست قفل", "قفل ها", "قفلها"):
         if ctx.rank < ranks.ADMIN:
