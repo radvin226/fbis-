@@ -18,7 +18,7 @@ from core import msgstyle, ranks, splash, utils, subscription
 from core.api import API
 from core.context import Ctx, make_update
 from core.db import db
-from modules import admin, beauty, fun, games, group_tools, lists, locks, media, misc, panel_bot, stats, timers, v2_features, guide, reports, advanced, v3_features
+from modules import admin, beauty, fun, games, group_tools, lists, locks, media, misc, panel_bot, stats, timers, v2_features, guide, reports, advanced, v3_features, elite_features
 import webpanel
 
 try:
@@ -40,7 +40,7 @@ log = logging.getLogger("fbi")
 app = SplusClient(config.SESSION_NAME, device_model=config.DEVICE_MODEL)
 api = API(app)
 ME = {"guid": None, "name": config.BOT_NAME}
-MODULES = (v3_features, games, beauty, reports, admin, locks, guide, lists, group_tools, stats, timers, fun, media, v2_features, advanced, misc)
+MODULES = (elite_features, v3_features, games, beauty, reports, admin, locks, guide, lists, group_tools, stats, timers, fun, media, v2_features, advanced, misc)
 _ADMIN_SYNC = {}
 _ADMIN_SYNC_TTL = 15.0
 _SUDO_PROMOTE_CACHE = {}
@@ -622,6 +622,10 @@ async def on_chat_action(event):
         except Exception as exc:
             log.debug("SUDO chat-action promotion failed chat=%s user=%s: %s", chat_id, target, exc)
     if target and _event_is_join(event):
+        try:
+            await elite_features.on_join(chat_id, target_ids, api)
+        except Exception as exc:
+            log.debug("anti-raid join detector failed: %s", exc)
         db.bump(chat_id, target, "joined")
         if g.get("welcome"):
             info = await api.group_info(chat_id)
@@ -1817,6 +1821,9 @@ async def dispatch(message, *, edited=False, internal=False):
     await sync_admins(ctx, force=False)
     await ctx.refresh_rank()
 
+    if await elite_features.check_permission(ctx):
+        return
+
     try:
         if await stats.handle_loyalty_vote(ctx):
             db.save(("groups", "stats"))
@@ -1870,6 +1877,13 @@ async def dispatch(message, *, edited=False, internal=False):
         await stats.record_clean_message(ctx)
     except Exception as exc:
         log.debug("loyalty tracker failed: %s", exc)
+
+    try:
+        if await elite_features.moderate(ctx):
+            db.save(("groups", "stats", "history", "users"))
+            return
+    except Exception as exc:
+        log.debug("elite security moderation failed: %s", exc)
 
     try:
         if await advanced.moderate(ctx):
