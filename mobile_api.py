@@ -105,6 +105,18 @@ async def verify(request):
         return web.json_response({"error": "تلاش بیش از حد؛ بعداً دوباره امتحان کنید."}, status=429)
     recent.append(now)
     LOGIN_ATTEMPTS[ip] = recent
+    # Reload the authoritative PostgreSQL users document before OTP lookup.
+    # The bot command and HTTP handler can run in different workers/processes;
+    # an in-memory users snapshot would otherwise reject a freshly issued code.
+    try:
+        latest_users = db._load_postgres("users")
+        if not isinstance(latest_users, dict):
+            raise RuntimeError("users document is not a dictionary")
+        db.data["users"] = latest_users
+    except Exception:
+        log.exception("OTP verification could not refresh users from PostgreSQL")
+        return web.json_response({"error": "خواندن اطلاعات ورود از دیتابیس ناموفق بود؛ چند لحظه بعد دوباره تلاش کنید."}, status=503)
+
     digest, found = _hash(code), None
     for uid, user in db.data.get("users", {}).items():
         challenge = user.get("mobile_login") or {}
