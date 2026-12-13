@@ -264,12 +264,12 @@ async def _admin_advice(ctx, question, g):
 
 async def handle_private_profile_frame(ctx) -> bool:
     """Register user-provided transparent PNG frames; persist image bytes in MySQL."""
-    if not ctx.is_private or not ctx.author or not ctx.update.photo:
+    if not ctx.is_private or not ctx.author or not (ctx.update.photo or ctx.update.file):
         return False
     caption = (ctx.raw_text or "").strip()
     match = re.fullmatch(r"(?:ثبت قاب|ساخت قاب)\s+([\w\- ]{2,24})", caption, re.UNICODE)
     if not match:
-        await ctx.reply("برای ثبت قاب، عکس PNG شفاف را با کپشن «ثبت قاب نام» در همین گفت‌وگو بفرست.")
+        await ctx.reply("برای ثبت قاب، فایل PNG شفاف را با کپشن «ثبت قاب نام» در همین گفت‌وگو بفرست.")
         return True
     media = getattr(ctx.update, "media", None)
     if media is None:
@@ -306,7 +306,7 @@ async def handle_private_profile_frame(ctx) -> bool:
         user_frames[name] = {"image_base64": encoded, "created_at": time.time()}
         db.save("feature_data")
         await ctx.reply(
-            f"✅ قاب «{name}» ثبت شد.\\n"
+            f"✅ قاب «{name}» ثبت شد.\n"
             "در گروه «خرید قاب پروفایل» را انجام بده و سپس «قاب فعال "
             + name + "» را بفرست."
         )
@@ -319,7 +319,7 @@ async def handle_private_profile_frame(ctx) -> bool:
         elif "bad dimensions" in reason:
             await ctx.err("ابعاد تصویر باید بین ۱۲۸×۱۲۸ و ۲۰۴۸×۲۰۴۸ پیکسل باشد.")
         else:
-            await ctx.err("قاب دریافت نشد. دوباره یک فایل PNG شفاف معتبر را با کپشن ثبت قاب نام بفرست.")
+            await ctx.err("قاب دریافت نشد. دوباره یک فایل PNG شفاف معتبر را به‌صورت فایل با کپشن ثبت قاب نام بفرست.")
     finally:
         if path and os.path.exists(path):
             try:
@@ -336,12 +336,12 @@ async def handle_private_profile_frame_commands(ctx) -> bool:
     frames = db.data.get("feature_data", {}).get("__profile_frames__", {}) or {}
     owned = frames.get(str(ctx.author), {})
     if text in ("قاب‌های من", "قاب های من"):
-        await ctx.reply("🖼 قاب‌های اختصاصی تو:\\n" + (
-            "\\n".join("• " + name for name in sorted(owned)) if owned
+        await ctx.reply("🖼 قاب‌های اختصاصی تو:\n" + (
+            "\n".join("• " + name for name in sorted(owned)) if owned
             else "هنوز قابی ثبت نکرده‌ای. PNG شفاف را با کپشن «ثبت قاب نام» بفرست."
         ))
         return True
-    match = re.fullmatch(r"حذف قاب\\s+([\\w\\- ]{2,24})", text, re.UNICODE)
+    match = re.fullmatch(r"حذف قاب\s+([\w\- ]{2,24})", text, re.UNICODE)
     if match:
         name = match.group(1).strip()
         if name not in owned:
