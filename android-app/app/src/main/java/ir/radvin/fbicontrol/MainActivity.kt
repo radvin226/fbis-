@@ -293,6 +293,8 @@ private fun GroupScreen(
     val locks = details.optJSONObject("locks") ?: JSONObject()
     val lockNames = listOf("link" to "لینک", "username" to "یوزرنیم", "photo" to "عکس", "video" to "ویدیو", "voice" to "ویس", "file" to "فایل", "sticker" to "استیکر", "forward" to "فوروارد", "badword" to "کلمات نامناسب")
     var commandValue by remember { mutableStateOf("") }
+    var badWordValue by remember { mutableStateOf("") }
+    var speakerValue by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = TextMain) }
@@ -319,8 +321,39 @@ private fun GroupScreen(
                     OutlinedButton(onClick = { onCommand("warn", commandValue) }, enabled = commandValue.isNotBlank()) { Text("اخطار") }
                 }
             }
-            item { Text("فهرست‌ها و سخنگو", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-            item { Text("مدیریت کلمات، ادمین‌ها و پاسخ‌های سخنگو از API گروه انجام می‌شود.", color = Muted, fontSize = 12.sp) }
+            item { Text("مدیریت ادمین‌ها", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { onCommand("add_admin", commandValue) }, enabled = commandValue.isNotBlank()) { Text("افزودن ادمین") }
+                    OutlinedButton(onClick = { onCommand("remove_admin", commandValue) }, enabled = commandValue.isNotBlank()) { Text("حذف ادمین") }
+                }
+            }
+            item { Text("کلمات غیرمجاز", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+            item {
+                OutlinedTextField(badWordValue, { badWordValue = it }, modifier = Modifier.fillMaxWidth(), label = { Text("کلمه") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onCommand("add_badword", badWordValue); badWordValue = "" }, enabled = badWordValue.isNotBlank()) { Text("افزودن کلمه") }
+                    OutlinedButton(onClick = { onCommand("remove_badword", badWordValue); badWordValue = "" }, enabled = badWordValue.isNotBlank()) { Text("حذف کلمه") }
+                }
+            }
+            item { Text("سخنگوی گروه", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+            item {
+                OutlinedTextField(speakerValue, { speakerValue = it }, modifier = Modifier.fillMaxWidth(), label = { Text("کلمه|پاسخ") })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onCommand("speaker_add", speakerValue); speakerValue = "" }, enabled = speakerValue.contains("|")) { Text("ثبت پاسخ") }
+                    OutlinedButton(onClick = { onCommand("speaker_remove", speakerValue.substringBefore("|")); speakerValue = "" }, enabled = speakerValue.isNotBlank()) { Text("حذف کلمه") }
+                }
+            }
+            item { Text("فهرست فعلی", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+            items((details.optJSONArray("bad_words")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList())) { word ->
+                Text("• $word", color = Muted)
+            }
+            items((details.optJSONArray("admins")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList())) { admin ->
+                Text("ادمین: $admin", color = Muted)
+            }
+            items((details.optJSONArray("speaker")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let { obj -> obj.optString("word") + " → " + (obj.optJSONArray("answers")?.optString(0) ?: "") } } } ?: emptyList())) { line ->
+                Text("سخنگو: $line", color = Muted, fontSize = 12.sp)
+            }
         }
     }
 }
