@@ -31,10 +31,10 @@ PORT=11434
 6. از Shell همان سرویس، مدل کوچک را دریافت کنید:
 
 ```bash
-ollama pull qwen3:1.7b
+ollama pull qwen3:0.6b
 ```
 
-مدل‌های بزرگ‌تر روی CPU ممکن است بسیار کند یا باعث کمبود RAM شوند. Railway برای این معماری GPU ارائه نمی‌کند؛ مدل 1.7B انتخاب سبک‌تری است، نه تضمین سرعت بالا.
+مدل‌های بزرگ‌تر روی CPU ممکن است بسیار کند یا باعث کمبود RAM شوند. Railway برای این معماری GPU ارائه نمی‌کند؛ مدل 0.6B برای شروع انتخاب کم‌مصرف‌تری است؛ اگر RAM کافی داشتی می‌توانی مدل را به 1.7B ارتقا بدهی. نسخهٔ 1.7B حدود 1.4 گیگابایت وزن دانلودی دارد و حافظهٔ بیشتری هنگام اجرا مصرف می‌کند.
 
 ## اتصال سرویس FBI
 
@@ -42,7 +42,7 @@ ollama pull qwen3:1.7b
 
 ```env
 FBI_OLLAMA_URL=http://ollama.railway.internal:11434
-FBI_OLLAMA_MODEL=qwen3:1.7b
+FBI_OLLAMA_MODEL=qwen3:0.6b
 FBI_OLLAMA_TIMEOUT=35
 FBI_OLLAMA_MEMORY=1
 ```
