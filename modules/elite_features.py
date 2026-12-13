@@ -51,9 +51,9 @@ def _add_coins(g, uid, amount):
     return bucket[str(uid)]
 
 
-def _track(ctx):
+def _track(ctx, g):
     """Bounded per-user progression; only aggregate counters are retained."""
-    g, uid = ctx.g, str(ctx.author)
+    uid = str(ctx.author)
     today = _day()
     rows = g.setdefault("elite_progress", {})
     row = rows.setdefault(uid, {"day": today, "daily": 0, "total": 0, "xp": 0, "achievements": []})
@@ -87,16 +87,16 @@ def _maybe_backup(guid, g):
     now = time.time()
     if now - float(g.get("backup_last_at", 0) or 0) < 86400:
         return
-    code = db.backup_make(str(guid))
+    code = db.feature_backup_make(str(guid), g)
     g["backup_last_at"] = now
     g["backup_last_code"] = code
-    db.save(("groups", "backups"))
+    db.save_feature_group(guid, g)
 
 
-def _macro_reply(ctx):
+def _macro_reply(ctx, g):
     text = (ctx.raw_text or "").strip()
     for key in ("automations", "plugins"):
-        rows = ctx.g.get(key) or {}
+        rows = g.get(key) or {}
         for trigger, response in list(rows.items()):
             if text.casefold() == str(trigger).casefold():
                 return str(response)[:1000]
@@ -107,7 +107,7 @@ async def moderate(ctx):
     """Ghost Shield and raid-mode checks. No automatic bans or mass actions."""
     if not ctx.is_group or not ctx.author or ctx.rank >= ranks.ADMIN:
         return False
-    g, uid, now = ctx.g, str(ctx.author), time.time()
+    g, uid, now = db.feature_group(ctx.guid), str(ctx.author), time.time()
 
     if g.get("ghost_shield"):
         state = g.setdefault("ghost_state", {})
@@ -125,7 +125,7 @@ async def moderate(ctx):
                 except Exception:
                     pass
                 g["ghost_hits"] = int(g.get("ghost_hits", 0)) + 1
-                db.save("groups")
+                db.save_feature_group(ctx.guid, g)
                 return True
         if len(items) > 30:
             del items[:-30]
@@ -138,18 +138,19 @@ async def moderate(ctx):
         except Exception:
             pass
         g["raid_filtered"] = int(g.get("raid_filtered", 0)) + 1
-        db.save("groups")
+        db.save_feature_group(ctx.guid, g)
         return True
     if raid_until and raid_until <= now:
         g["raid_mode_until"] = 0
-        db.save("groups")
+        db.save_feature_group(ctx.guid, g)
+    db.save_feature_group(ctx.guid, g)
     return False
 
 
 async def on_join(chat_id, user_ids, api):
     """Detect join bursts and temporarily enable link filtering for new members."""
     guid = str(chat_id)
-    g = db.group(guid)
+    g = db.feature_group(guid)
     if not g.get("anti_raid_enabled"):
         return False
     now = time.time()
@@ -173,7 +174,7 @@ async def on_join(chat_id, user_ids, api):
     if len(g.get("raid_new_users", {})) > 1000:
         cutoff = now - 3600
         g["raid_new_users"] = {u: t for u, t in g["raid_new_users"].items() if float(t) >= cutoff}
-    db.save("groups")
+    db.save_feature_group(guid, g)
     return activated
 
 
@@ -181,7 +182,7 @@ async def check_permission(ctx):
     """Optional owner-configured command permission matrix."""
     if not ctx.is_group or not ctx.author:
         return False
-    matrix = ctx.g.get("permission_matrix") or {}
+    matrix = db.feature_group(ctx.guid).get("permission_matrix") or {}
     text = (ctx.text or "").strip()
     for command in sorted(matrix, key=len, reverse=True):
         if text == command or text.startswith(command + " "):
@@ -236,16 +237,16 @@ def _security_report(g):
     ])
 
 
-async def _admin_advice(ctx, question):
+async def _admin_advice(ctx, question, g):
     if not getattr(config, "HF_TOKEN", ""):
         await ctx.err("برای دستیار هوشمند مدیران، متغیر HF_TOKEN را در Railway تنظیم کن.")
         return True
     stats = db.data.get("stats", {}).get(str(ctx.guid), {})
     context = (
-        f"عنوان گروه: {ctx.g.get('title', 'نامشخص')}\n"
-        f"تعداد تنظیمات قفل: {sum(bool(v) for v in (ctx.g.get('locks') or {}).values())}\n"
-        f"Ghost Shield: {bool(ctx.g.get('ghost_shield'))}\n"
-        f"Anti-Raid: {bool(ctx.g.get('anti_raid_enabled'))}\n"
+        f"عنوان گروه: {g.get('title', 'نامشخص')}\n"
+        f"تعداد تنظیمات قفل: {sum(bool(v) for v in (g.get('locks') or {}).values())}\n"
+        f"Ghost Shield: {bool(g.get('ghost_shield'))}\n"
+        f"Anti-Raid: {bool(g.get('anti_raid_enabled'))}\n"
         f"آمار کلی ذخیره‌شده: {str(stats)[:800]}"
     )
     answer = await hf_ai.complete([
@@ -259,14 +260,15 @@ async def _admin_advice(ctx, question):
 async def handle(ctx):
     if not ctx.is_group or not ctx.guid or not ctx.author:
         return False
-    g, uid, text = ctx.g, str(ctx.author), (ctx.text or "").strip()
-    row = _track(ctx)
+    g, uid, text = db.feature_group(ctx.guid), str(ctx.author), (ctx.text or "").strip()
+    row = _track(ctx, g)
+    db.save_feature_group(ctx.guid, g)
     _maybe_backup(ctx.guid, g)
 
-    macro = _macro_reply(ctx)
+    macro = _macro_reply(ctx, g)
     if macro and text not in {"افزونه‌ها", "لیست افزونه‌ها"}:
         await ctx.reply(macro)
-        db.save(("groups", "backups"))
+        db.save_feature_group(ctx.guid, g)
         return True
 
     if text in ("مرکز امنیت", "امنیت گروه", "وضعیت امنیت"):
@@ -280,7 +282,7 @@ async def handle(ctx):
         if not _admin(ctx, ranks.OWNER):
             return await _deny(ctx, "فقط مالک گروه می‌تواند شیلد را تغییر دهد.")
         g["ghost_shield"] = m.group(2) == "روشن"
-        db.save("groups")
+        db.save_feature_group(ctx.guid, g)
         await ctx.ok("Ghost Shield " + ("فعال شد." if g["ghost_shield"] else "خاموش شد."))
         return True
 
@@ -289,7 +291,7 @@ async def handle(ctx):
         if not _admin(ctx, ranks.OWNER):
             return await _deny(ctx, "فقط مالک گروه.")
         g["anti_raid_enabled"] = m.group(1) == "روشن"
-        db.save("groups")
+        db.save_feature_group(ctx.guid, g)
         await ctx.ok("سیستم ضدرید " + ("فعال شد." if g["anti_raid_enabled"] else "خاموش شد."))
         return True
 
@@ -298,7 +300,7 @@ async def handle(ctx):
         if not _admin(ctx, ranks.OWNER):
             return await _deny(ctx, "فقط مالک گروه.")
         g["anti_raid_threshold"] = max(3, min(50, int(m.group(1))))
-        db.save("groups")
+        db.save_feature_group(ctx.guid, g)
         await ctx.ok(f"آستانهٔ تشخیص ورود گروهی روی {g['anti_raid_threshold']} عضو تنظیم شد.")
         return True
 
@@ -326,7 +328,7 @@ async def handle(ctx):
         notes = g.setdefault("group_memory", [])
         notes.append(note)
         g["group_memory"] = notes[-50:]
-        db.save("groups")
+        db.save_feature_group(ctx.guid, g)
         await ctx.ok("یادداشت در حافظه گروه ثبت شد.")
         return True
 
@@ -338,7 +340,7 @@ async def handle(ctx):
         index = int(m.group(1)) - 1
         if 0 <= index < len(notes):
             notes.pop(index)
-            db.save("groups")
+            db.save_feature_group(ctx.guid, g)
             await ctx.ok("یادداشت حذف شد.")
         else:
             await ctx.err("شماره یادداشت معتبر نیست.")
@@ -348,7 +350,7 @@ async def handle(ctx):
     if m:
         if not _admin(ctx):
             return await _deny(ctx)
-        return await _admin_advice(ctx, m.group(1).strip())
+        return await _admin_advice(ctx, m.group(1).strip(), g)
 
     if text in ("ماموریت روزانه", "ماموریت"):
         goal = 10
@@ -372,7 +374,7 @@ async def handle(ctx):
         claimed[uid] = _day()
         total = _add_coins(g, uid, 50)
         row["xp"] = int(row.get("xp", 0)) + 20
-        db.save("groups")
+        db.save_feature_group(ctx.guid, g)
         await ctx.ok(f"۵۰ سکه و ۲۰ تجربه دریافت شد. موجودی: {total}")
         return True
 
@@ -406,7 +408,7 @@ async def handle(ctx):
         else:
             _add_coins(g, uid, -price)
             inventory.append(item)
-            db.save("groups")
+            db.save_feature_group(ctx.guid, g)
             await ctx.ok(f"«{item}» خریداری شد.")
         return True
 
@@ -421,7 +423,7 @@ async def handle(ctx):
         else:
             _add_coins(g, uid, -amount)
             _add_coins(g, target, amount)
-            db.save("groups")
+            db.save_feature_group(ctx.guid, g)
             await ctx.ok(f"{amount} سکه منتقل شد.")
         return True
 
@@ -433,7 +435,7 @@ async def handle(ctx):
             await ctx.err("یک مسابقه در حال اجراست.")
             return True
         g["tournament"] = {"active": True, "title": m.group(1).strip()[:80], "started": time.time(), "scores": {}, "last": {}}
-        db.save("groups")
+        db.save_feature_group(ctx.guid, g)
         await ctx.ok(f"مسابقه «{g['tournament']['title']}» شروع شد. برای شرکت پیام بفرستید!")
         return True
 
@@ -443,7 +445,7 @@ async def handle(ctx):
             await ctx.err("مسابقه فعالی وجود ندارد.")
         else:
             tour.setdefault("scores", {}).setdefault(uid, 0)
-            db.save("groups")
+            db.save_feature_group(ctx.guid, g)
             await ctx.ok("در مسابقه ثبت‌نام شدی. فعالیت سالم امتیاز می‌آورد.")
         return True
 
@@ -468,7 +470,7 @@ async def handle(ctx):
             top = sorted((tour.get("scores") or {}).items(), key=lambda x: int(x[1]), reverse=True)
             if top:
                 _add_coins(g, top[0][0], 100)
-            db.save("groups")
+            db.save_feature_group(ctx.guid, g)
             await ctx.reply("🏆 مسابقه تمام شد.\n" + ("\n".join(f"{i}. {u}: {score}" for i, (u, score) in enumerate(top[:5], 1)) or "بدون شرکت‌کننده"))
         return True
 
@@ -490,7 +492,7 @@ async def handle(ctx):
             await ctx.err("ساختار: افزونه ساخت سلام => درود!")
         else:
             g.setdefault("plugins", {})[parsed.group(1).strip()[:60]] = parsed.group(2).strip()[:500]
-            db.save("groups")
+            db.save_feature_group(ctx.guid, g)
             await ctx.ok("افزونه پاسخ سفارشی ساخته شد.")
         return True
 
@@ -499,7 +501,7 @@ async def handle(ctx):
         if not _admin(ctx, ranks.OWNER):
             return await _deny(ctx, "فقط مالک گروه.")
         g.setdefault("plugins", {}).pop(m.group(1).strip(), None)
-        db.save("groups")
+        db.save_feature_group(ctx.guid, g)
         await ctx.ok("اگر افزونه وجود داشت، حذف شد.")
         return True
 
@@ -512,7 +514,7 @@ async def handle(ctx):
             await ctx.err("ساختار: اتوماسیون ساخت کلمه کلیدی => پاسخ")
         else:
             g.setdefault("automations", {})[parsed.group(1).strip()[:60]] = parsed.group(2).strip()[:500]
-            db.save("groups")
+            db.save_feature_group(ctx.guid, g)
             await ctx.ok("اتوماسیون پاسخ خودکار ساخته شد.")
         return True
 
@@ -521,7 +523,7 @@ async def handle(ctx):
         if not _admin(ctx, ranks.OWNER):
             return await _deny(ctx, "فقط مالک گروه.")
         g.setdefault("automations", {}).pop(m.group(1).strip(), None)
-        db.save("groups")
+        db.save_feature_group(ctx.guid, g)
         await ctx.ok("اتوماسیون حذف شد.")
         return True
 
@@ -535,7 +537,7 @@ async def handle(ctx):
             await ctx.err("نام دستور خالی است.")
         else:
             g.setdefault("permission_matrix", {})[command] = level
-            db.save("groups")
+            db.save_feature_group(ctx.guid, g)
             await ctx.ok(f"سطح دسترسی «{command}» روی {ranks.name(level)} تنظیم شد.")
         return True
 
@@ -558,9 +560,9 @@ async def handle(ctx):
     if text == "بکاپ هوشمند":
         if not _admin(ctx):
             return await _deny(ctx)
-        code = db.backup_make(str(ctx.guid))
+        code = db.feature_backup_make(str(ctx.guid), g)
         db.save("backups")
-        await ctx.reply(f"✅ بکاپ تنظیمات گروه در PostgreSQL ذخیره شد.\nکد بازیابی: {code}")
+        await ctx.reply(f"✅ بکاپ تنظیمات گروه در MySQL ذخیره شد.\nکد بازیابی: {code}")
         return True
 
     m = re.fullmatch(r"بکاپ خودکار (روشن|خاموش)", text)
@@ -568,7 +570,7 @@ async def handle(ctx):
         if not _admin(ctx, ranks.OWNER):
             return await _deny(ctx, "فقط مالک گروه.")
         g["backup_auto"] = m.group(1) == "روشن"
-        db.save("groups")
+        db.save_feature_group(ctx.guid, g)
         await ctx.ok("بکاپ خودکار " + ("فعال شد؛ هر ۲۴ ساعت بررسی می‌شود." if g["backup_auto"] else "خاموش شد."))
         return True
 
@@ -584,7 +586,7 @@ async def handle(ctx):
             now = time.time()
             rows[:] = [stamp for stamp in rows if now - float(stamp) <= 86400]
             rows.append(now)
-            db.save("groups")
+            db.save_feature_group(ctx.guid, g)
             count = len(rows)
             reason = (m.group(1) or "رعایت قوانین گروه")[:120]
             await ctx.reply(f"⚠️ اخطار هوشمند برای {await ctx.target_link(target)}\nدلیل: {reason}\nاخطار ۲۴ ساعت اخیر: {count}/{int(g.get('max_warn', 3))}")
