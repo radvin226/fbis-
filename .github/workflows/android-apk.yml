@@ -1,4 +1,5 @@
 name: Build FBI Control APK
+# Build validation after Android coroutine fix
 
 on:
   workflow_dispatch:
