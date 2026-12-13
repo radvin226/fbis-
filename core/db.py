@@ -360,6 +360,8 @@ class DB:
                 # already-free row space reusable without dropping user data.
                 self._pg_execute("VACUUM (ANALYZE) documents")
                 report["cleaned"].append("postgres:vacuum_analyze")
+        # Persist pruned documents before measuring the resulting usage.
+        self.flush()
         report["after"] = self._storage_sizes()
         report["over_limit"] = {
             engine: round(size / (1024 * 1024), 2)
