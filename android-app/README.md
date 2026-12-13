@@ -1,32 +1,43 @@
 # FBI CONTROL — Android
 
-Native Android (Jetpack Compose) client for the FBI SPLUS owner-control panel.
+Native Android (Jetpack Compose) client for the FBI SPLUS management bot.
 
-## Current status
+## Included
 
-This is the first Android UI milestone:
-- Dark FBI-style login screen for a one-time bot-issued code.
-- Dashboard shell, owned-groups list, add-group dialog, group controls and leaderboard UI.
-- HTTPS-only API client; bearer token is kept in app memory and cleared on logout.
-- No local database, avatar cache, logs, or uploaded media are stored by this app.
+- Dark FBI-style Android UI.
+- One-time owner login code requested in the bot private chat with `کد اپ`.
+- Owner dashboard and registered group list.
+- Add group by ID (the bot must already know the group and have verified the owner's identity).
+- Group locks, ban/unban/warn, admin list actions, forbidden-word list and speaker phrase controls.
+- Three leaderboards: game points, most talkative users, and busiest groups.
+- HTTPS API requests; no local database or media/log storage. Session token is held in memory while the app is running.
 
-**Important:** the Android client is not yet production-connected. Its /api/mobile/... endpoints must be implemented in the FBI SPLUS server before login and management can work. No APK has been built or runtime-tested yet.
+## Backend
 
-## Build
+The server API is implemented in the repository root file `mobile_api.py` and registered by `webpanel.py`. It stores OTP/session hashes in the existing PostgreSQL `users` collection; group stats and speaker data continue using the existing PostgreSQL/MySQL-backed collections. Each API request re-checks creator or verified group-owner access.
 
-Open the android-app directory in Android Studio (JDK 17, Android SDK 35), then build:
+Endpoints:
 
-    gradle :app:assembleDebug
+- `POST /api/mobile/auth/verify`
+- `POST /api/mobile/auth/logout`
+- `GET /api/mobile/dashboard`
+- `POST /api/mobile/groups`
+- `GET /api/mobile/groups/{guid}`
+- `POST /api/mobile/groups/{guid}/locks`
+- `POST /api/mobile/groups/{guid}/manage`
 
-The debug APK is normally produced at app/build/outputs/apk/debug/app-debug.apk.
+OTP codes expire after five minutes and are single-use. App sessions expire after 12 hours. The public server URL must use HTTPS and point to the running FBI SPLUS web-panel service.
 
-## API contract expected by this client
+## Build APK
 
-- POST /api/mobile/auth/verify — JSON {code: value}, returns {token: value}.
-- GET /api/mobile/dashboard — Bearer token; returns groups[] and leaderboard[].
-- POST /api/mobile/groups — JSON {group_id: value}; server must verify that the authenticated owner is the live/verified group owner.
-- GET /api/mobile/groups/{id} — returns group metadata and locks.
-- POST /api/mobile/groups/{id}/locks — JSON {lock: link, enabled: true}.
-- POST /api/mobile/groups/{id}/manage — allowlisted moderation/list/speaker actions only.
+Open this directory in Android Studio with JDK 17 and Android SDK 35. Or run:
 
-The server must issue short-lived, single-use OTPs only to verified owners/creators, hash OTPs at rest, rate-limit verification, and authorize every group request independently. Never trust a group ID supplied by the Android client without checking ownership on the server.
+    gradle :app:assembleDebug --no-daemon
+
+A GitHub Actions workflow at `.github/workflows/android-apk.yml` builds the debug APK and publishes it as the `FBI-CONTROL-debug` workflow artifact when the Android app files change. This repository source has not yet been confirmed by a completed Android build, so check the workflow result before installing.
+
+## Important notes
+
+- No APK is attached to this commit until the Android build workflow completes successfully.
+- Group additions are accepted only for groups already registered in the bot database with verified ownership; the API does not trust a typed group ID by itself.
+- Profile avatar URLs are displayed only if they already exist in the bot's user metadata. The current bot database does not guarantee that every user's profile photo is available.
