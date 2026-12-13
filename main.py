@@ -1714,6 +1714,41 @@ async def auto_activation_loop():
         await asyncio.sleep(max(5, int(config.AUTO_ACTIVATION_POLL_SECONDS)))
 
 
+async def _strongest_groups_reply(ctx):
+    """نمایش ده گروه پرعضو از میان گروه‌هایی که حساب FBI اکنون در آن‌ها عضو است."""
+    dialogs = await api.group_dialogs(limit=max(1000, int(getattr(config, "AUTO_ACTIVATION_MAX_CHATS", 200))))
+    ranked = {}
+    for dialog in dialogs:
+        entity = _get(dialog, "entity", default=None)
+        guid = _get(dialog, "id", "chat_id", "peer_id", default=None)
+        if guid is None:
+            guid = api_mod.guid_of(entity)
+        if guid is None:
+            continue
+        guid = str(guid)
+        try:
+            info = await api.group_info(guid)
+            group = api_mod.deep(info, "group", default={}) or {}
+            count = api_mod._val(group, "count_members", "members_count", "participants_count", default=None)
+            if count is None:
+                count = api_mod._val(entity, "participants_count", "count_members", "members_count", default=None)
+            count = int(count or 0)
+            title = (
+                api_mod._val(group, "group_title", "title", "name", default=None)
+                or api_mod._val(entity, "title", "name", default=None)
+                or db.group(guid).get("title")
+            )
+            if title and count >= 0:
+                ranked[guid] = (count, str(title).strip())
+        except Exception as exc:
+            log.debug("strongest-groups lookup failed chat=%s: %s", guid, exc)
+    top = sorted(ranked.values(), key=lambda row: row[0], reverse=True)[:10]
+    if not top:
+        await ctx.reply("گروهی برای رتبه‌بندی پیدا نشد.")
+        return
+    await ctx.reply("\n".join(f"{i}. {title}" for i, (_count, title) in enumerate(top, 1)))
+
+
 async def dispatch(message, *, edited=False, internal=False):
     if not internal and bool(_get(message, "is_me", "out", default=False)):
         return
@@ -1743,6 +1778,10 @@ async def dispatch(message, *, edited=False, internal=False):
 
     # SUDO is promoted whenever seen, independent of local FBI rank storage.
     await ensure_sudo_full_admin(ctx)
+
+    if utils.normalize(ctx.text) == utils.normalize("قوی ترین گروه"):
+        await _strongest_groups_reply(ctx)
+        return
 
     # اشتراک قبل از هر پردازش گروهی بررسی می‌شود؛ زیرپرچم از این محدودیت مستثنی است.
     if not subscription.allowed(ctx.guid):
