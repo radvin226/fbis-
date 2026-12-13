@@ -1119,6 +1119,8 @@ async def force_join_ok(ctx):
 
 
 async def handle_private(ctx):
+    if webpanel.handle_mobile_code_message(ctx):
+        return
     if await elite_features.handle_private_profile_frame(ctx):
         return
     if await elite_features.handle_private_profile_frame_commands(ctx):
