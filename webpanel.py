@@ -1468,7 +1468,8 @@ async def _developer_api_status(request):
 async def _developer_api_groups(request):
     await _developer_api_guard(request)
     rows = []
-    for guid, group in db.groups().items():
+    for guid, base_group in db.groups().items():
+        group = db.feature_group(guid)
         if not isinstance(group, dict) or not group.get("active"):
             continue
         rows.append({
@@ -1484,7 +1485,7 @@ async def _developer_api_groups(request):
 async def _developer_api_group(request):
     await _developer_api_guard(request)
     guid = str(request.match_info.get("guid", ""))
-    group = db.groups().get(guid)
+    group = db.feature_group(guid)
     if not isinstance(group, dict) or not group.get("active"):
         raise web.HTTPNotFound()
     return web.json_response({
