@@ -146,22 +146,29 @@ async def dashboard(request):
             "active": bool(g.get("active")),
         })
     groups.sort(key=lambda x: x["messages"], reverse=True)
-    totals = {}
+    messages_by_user, points_by_user = {}, {}
     for guid in allowed:
         for user_id, stat in (db.data.get("stats", {}).get(guid) or {}).items():
             if isinstance(stat, dict):
-                totals[str(user_id)] = totals.get(str(user_id), 0) + int(stat.get("total") or 0)
-    leaderboard = []
-    for user_id, score in sorted(totals.items(), key=lambda x: x[1], reverse=True)[:50]:
-        p = db.data.get("users", {}).get(user_id) or {}
-        leaderboard.append({
-            "id": user_id,
-            "name": str(p.get("full_name") or p.get("name") or p.get("first_name") or ("کاربر " + user_id))[:80],
-            "avatar": str(p.get("avatar_url") or p.get("profile_photo_url") or p.get("photo_url") or ""),
-            "score": score, "group": "مجموع گروه‌های مجاز",
-        })
+                messages_by_user[str(user_id)] = messages_by_user.get(str(user_id), 0) + int(stat.get("total") or 0)
+        points = db.feature_group(guid).get("points") or {}
+        for user_id, points_value in points.items():
+            points_by_user[str(user_id)] = points_by_user.get(str(user_id), 0) + int(points_value or 0)
+    def rank_rows(source):
+        result = []
+        for user_id, score in sorted(source.items(), key=lambda x: x[1], reverse=True)[:50]:
+            profile = db.data.get("users", {}).get(user_id) or {}
+            result.append({
+                "id": user_id,
+                "name": str(profile.get("full_name") or profile.get("name") or profile.get("first_name") or ("کاربر " + user_id))[:80],
+                "avatar": str(profile.get("avatar_url") or profile.get("profile_photo_url") or profile.get("photo_url") or ""),
+                "score": score, "group": "مجموع گروه‌های مجاز",
+            })
+        return result
     return web.json_response({"ok": True, "owner_id": uid, "groups": groups,
-                              "leaderboard": leaderboard, "group_leaderboard": groups[:20]})
+                              "leaderboard": rank_rows(points_by_user),
+                              "top_chatters": rank_rows(messages_by_user),
+                              "group_leaderboard": groups[:20]})
 
 
 async def add_group(request):
