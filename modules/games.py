@@ -60,7 +60,6 @@ def _answer_ok(text, answers):
 def _add_points(g, uid, amount):
     pts = g.setdefault("points", {})
     pts[str(uid)] = int(pts.get(str(uid), 0)) + int(amount)
-    db.save("groups")
     return pts[str(uid)]
 
 
@@ -74,7 +73,7 @@ def _pick_question(g):
 
 
 async def _meow(ctx):
-    g = ctx.g
+    g = db.feature_group(ctx.guid)
     uid = str(ctx.author)
     now = time.time()
     last_map = g.setdefault("meow_last", {})
@@ -89,6 +88,7 @@ async def _meow(ctx):
     points = random.randint(min(lo, hi), max(lo, hi))
     last_map[uid] = now
     total = _add_points(g, uid, points)
+    db.save_feature_group(ctx.guid, g)
     minutes = max(1, math.ceil(cooldown / 60))
     await ctx.reply(
         f"🐱 میو! {_fa(points)} امتیاز گرفتی. مجموع امتیازت: {_fa(total)}\n"
@@ -102,25 +102,27 @@ async def _check_quiz(ctx):
 
     بستن کوییز قبل از هر await انجام می‌شود تا دو پاسخ همزمان دو بار جایزه نگیرند.
     """
-    g = ctx.g
+    g = db.feature_group(ctx.guid)
     quiz = g.get("quiz")
     if not quiz or not _answer_ok(ctx.text, quiz.get("answers", ())):
         return
     g["quiz"] = None
     prize = int(getattr(config, "QUIZ_PRIZE", 50))
     _add_points(g, ctx.author, prize)
+    db.save_feature_group(ctx.guid, g)
     await ctx.reply(f"🏆 جواب درست بود! {_fa(prize)} امتیاز برای تو. جواب: {quiz['answers'][0]}")
 
 
 async def _my_points(ctx):
-    pts = (ctx.g.get("points") or {}).get(str(ctx.author), 0)
+    pts = (db.feature_group(ctx.guid).get("points") or {}).get(str(ctx.author), 0)
     await ctx.reply(f"🏆 امتیاز تو: {_fa(pts)}")
     return True
 
 
 async def _leaderboard(ctx):
-    pts = ctx.g.get("points") or {}
-    top = top_points(ctx.g, 10)
+    g = db.feature_group(ctx.guid)
+    pts = g.get("points") or {}
+    top = top_points(g, 10)
     if not top:
         await ctx.reply("هنوز کسی امتیاز نگرفته است. «میو» بگو یا منتظر کوییز بعدی باش 🎯")
         return True
@@ -150,10 +152,11 @@ async def _give_points(ctx):
     if not target or str(target) == str(getattr(config, "BOT_GUID", "")):
         await ctx.reply("این کاربر قابل امتیاز دادن نیست.")
         return True
-    pts = ctx.g.setdefault("points", {})
+    g = db.feature_group(ctx.guid)
+    pts = g.setdefault("points", {})
     new_total = max(0, int(pts.get(str(target), 0)) + amount)
     pts[str(target)] = new_total
-    db.save("groups")
+    db.save_feature_group(ctx.guid, g)
     sign = "+" if amount > 0 else ""
     await ctx.reply(f"✅ {sign}{_fa(amount)} امتیاز به کاربر داده شد. مجموع: {_fa(new_total)}")
     return True
@@ -178,7 +181,7 @@ def top_points(g, n=5):
 
 
 async def _bonus(ctx):
-    g = ctx.g
+    g = db.feature_group(ctx.guid)
     uid = str(ctx.author)
     now = time.time()
     last = g.setdefault("bonus_last", {})
@@ -191,6 +194,7 @@ async def _bonus(ctx):
     amount = int(getattr(config, "BONUS_POINTS", 20))
     last[uid] = now
     total = _add_points(g, uid, amount)
+    db.save_feature_group(ctx.guid, g)
     await ctx.reply(f"🎁 بونوس روزانه! {_fa(amount)} امتیاز گرفتی. مجموع: {_fa(total)} • عنوان: {title_for(total)}")
     return True
 
@@ -312,7 +316,6 @@ def _spend_points(g, uid, amount):
     if have < amount:
         return False
     pts[str(uid)] = have - amount
-    db.save("groups")
     return True
 
 
@@ -320,7 +323,7 @@ def _upkeep(price):
     return max(1, int(price) // 50)
 
 
-def _pet_update(g, uid, now):
+def _pet_update(g, uid, now, guid=None)
     """از آخرین بررسی تا حالا: گرسنگی، خوشحالی، هزینهٔ روزانه و فرار پت را اعمال می‌کند."""
     pets = _pets(g)
     pet = pets.get(str(uid))
@@ -350,11 +353,13 @@ def _pet_update(g, uid, now):
         pet.setdefault("neglect_since", now)
         if now - float(pet["neglect_since"]) >= PET_RUNAWAY_HOURS * 3600:
             pets.pop(str(uid), None)
-            db.save("groups")
+            if guid:
+                db.save_feature_group(guid, g)
             return ["🐾 پتت از بی‌توجهی فرار کرد. می‌توانی پت تازه‌ای بخری."]
     else:
         pet.pop("neglect_since", None)
-    db.save("groups")
+    if guid:
+        db.save_feature_group(guid, g)
     return notes
 
 
@@ -379,11 +384,11 @@ def _shop_index(choice):
 
 
 async def _buy_pet(ctx, choice):
-    g = ctx.g
+    g = db.feature_group(ctx.guid)
     uid = str(ctx.author)
     now = time.time()
     if uid in _pets(g):
-        _pet_update(g, uid, now)
+        _pet_update(g, uid, now, ctx.guid)
         if uid in _pets(g):
             await ctx.reply("🐾 تو از قبل پت داری. اول با «پت من» وضعیتش را ببین.")
             return True
@@ -398,19 +403,19 @@ async def _buy_pet(ctx, choice):
     _pets(g)[uid] = {"kind": idx, "name": name, "hunger": 80, "happiness": 80,
                      "bought_at": now, "checked": now, "paid_until": now + DAY,
                      "last_play": 0, "last_pet": 0}
-    db.save("groups")
+    db.save_feature_group(ctx.guid, g)
     await ctx.reply(f"🎉 {emoji} {name} خریدی! هر روز {_fa(_upkeep(price))} امتیاز هزینه دارد. از آن مراقبت کن.")
     return True
 
 
 async def _pet_status(ctx):
-    g = ctx.g
+    g = db.feature_group(ctx.guid)
     uid = str(ctx.author)
     now = time.time()
     if uid not in _pets(g):
         await ctx.reply("🐾 هنوز پت نداری. «فروشگاه پت» را بزن و یکی بخر.")
         return True
-    notes = _pet_update(g, uid, now)
+    notes = _pet_update(g, uid, now, ctx.guid)
     pet = _pets(g).get(uid)
     if pet is None:
         await ctx.reply("\n".join(notes))
@@ -431,13 +436,13 @@ async def _pet_status(ctx):
 
 
 async def _feed(ctx):
-    g = ctx.g
+    g = db.feature_group(ctx.guid)
     uid = str(ctx.author)
     now = time.time()
     if uid not in _pets(g):
         await ctx.reply("🐾 پت نداری که غذا بدهی.")
         return True
-    _pet_update(g, uid, now)
+    _pet_update(g, uid, now, ctx.guid)
     pet = _pets(g).get(uid)
     if pet is None:
         await ctx.reply("🐾 پتت فرار کرده بود.")
@@ -450,19 +455,19 @@ async def _feed(ctx):
         return True
     pet["hunger"] = _clamp(pet["hunger"] + PET_FOOD_HUNGER)
     pet["happiness"] = _clamp(pet["happiness"] + 5)
-    db.save("groups")
+    db.save_feature_group(ctx.guid, g)
     await ctx.reply(f"🍗 {pet['name']} غذا خورد! گرسنگی: {_fa(pet['hunger'])}٪ (هزینه: {_fa(PET_FOOD_COST)} امتیاز)")
     return True
 
 
 async def _pet_action(ctx, kind):
-    g = ctx.g
+    g = db.feature_group(ctx.guid)
     uid = str(ctx.author)
     now = time.time()
     if uid not in _pets(g):
         await ctx.reply("🐾 هنوز پت نداری.")
         return True
-    _pet_update(g, uid, now)
+    _pet_update(g, uid, now, ctx.guid)
     pet = _pets(g).get(uid)
     if pet is None:
         await ctx.reply("🐾 پتت فرار کرده بود.")
@@ -481,13 +486,13 @@ async def _pet_action(ctx, kind):
     if kind == "play":
         pet["hunger"] = _clamp(pet["hunger"] - 5)
     pet[key] = now
-    db.save("groups")
+    db.save_feature_group(ctx.guid, g)
     await ctx.reply(f"💞 {label} با {pet['name']} انجام شد! خوشحالی: {_fa(pet['happiness'])}٪")
     return True
 
 
 async def _fish(ctx):
-    g = ctx.g
+    g = db.feature_group(ctx.guid)
     uid = str(ctx.author)
     now = time.time()
     last = g.setdefault("fish_last", {})
@@ -517,18 +522,18 @@ async def _fish(ctx):
     else:
         total = _add_points(g, uid, 100)
         await ctx.reply(f"🌟 ماهی طلایی! ۱۰۰ امتیاز گرفتی. مجموع: {_fa(total)}")
-    db.save("groups")
+    db.save_feature_group(ctx.guid, g)
     return True
 
 
 async def _feed_fish(ctx):
-    g = ctx.g
+    g = db.feature_group(ctx.guid)
     uid = str(ctx.author)
     now = time.time()
     if uid not in _pets(g):
         await ctx.reply("🐾 پت نداری.")
         return True
-    _pet_update(g, uid, now)
+    _pet_update(g, uid, now, ctx.guid)
     pet = _pets(g).get(uid)
     if pet is None:
         await ctx.reply("🐾 پتت فرار کرده بود.")
@@ -543,7 +548,7 @@ async def _feed_fish(ctx):
     fish[uid] = int(fish[uid]) - 1
     pet["hunger"] = _clamp(pet["hunger"] + PET_FISH_HUNGER)
     pet["happiness"] = _clamp(pet["happiness"] + 5)
-    db.save("groups")
+    db.save_feature_group(ctx.guid, g)
     await ctx.reply(f"🐟 {pet['name']} ماهی خورد! گرسنگی: {_fa(pet['hunger'])}٪")
     return True
 
@@ -603,7 +608,7 @@ async def tick_once(api, guids, now=None):
     prize = int(getattr(config, "QUIZ_PRIZE", 50))
     posted = closed = 0
     for guid in guids:
-        g = db.group(str(guid))
+        g = db.feature_group(str(guid))
         if not g.get("active") or g.get("manual_disabled") or g.get("left_at"):
             continue
         if not g.get("auto_quiz", True):
@@ -612,20 +617,20 @@ async def tick_once(api, guids, now=None):
         if quiz:
             if now - float(quiz.get("started", 0)) >= timeout:
                 g["quiz"] = None
-                db.save("groups")
+                db.save_feature_group(guid, g)
                 await _send(api, guid, f"⏰ کسی جواب نداد. جواب درست: {quiz['answers'][0]}")
                 closed += 1
             continue
         if "last_quiz_at" not in g:
             g["last_quiz_at"] = now  # اولین بار: فقط زمان ثبت می‌شود و کوییزی همان لحظه فرستاده نمی‌شود
-            db.save("groups")
+            db.save_feature_group(guid, g)
             continue
         if now - float(g.get("last_quiz_at") or 0) < interval:
             continue
         question, answers = _pick_question(g)
         g["quiz"] = {"q": question, "answers": list(answers), "started": now}
         g["last_quiz_at"] = now
-        db.save("groups")
+        db.save_feature_group(guid, g)
         await _send(api, guid, f"🧠 کوییز! اولین نفری که جواب درست بدهد {_fa(prize)} امتیاز می‌گیرد.\n❓ {question}")
         posted += 1
     return posted, closed
