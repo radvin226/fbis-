@@ -1428,6 +1428,77 @@ async def _start_public_tunnel(port: int):
         return False
 
 
+
+def _developer_api_allowed(request):
+    expected = str(getattr(config, "DEVELOPER_API_KEY", "") or "")
+    supplied = str(request.headers.get("Authorization", "") or "")
+    if supplied.lower().startswith("bearer "):
+        supplied = supplied[7:].strip()
+    else:
+        supplied = ""
+    return bool(expected and supplied and secrets.compare_digest(expected, supplied))
+
+
+async def _developer_api_guard(request):
+    if not str(getattr(config, "DEVELOPER_API_KEY", "") or ""):
+        raise web.HTTPNotFound()
+    if not _developer_api_allowed(request):
+        raise web.HTTPUnauthorized(text="Bearer token required")
+    return True
+
+
+async def _developer_api_status(request):
+    await _developer_api_guard(request)
+    groups = db.groups()
+    active = [g for g in groups.values() if isinstance(g, dict) and g.get("active")]
+    return web.json_response({
+        "ok": True,
+        "service": "FBI SPLUS",
+        "version": str(getattr(config, "VERSION", "")),
+        "active_groups": len(active),
+        "known_groups": len(groups),
+        "users": len(db.data.get("users", {})),
+        "huggingface_enabled": bool(getattr(config, "HF_TOKEN", "")),
+        "timestamp": int(time.time()),
+    })
+
+
+async def _developer_api_groups(request):
+    await _developer_api_guard(request)
+    rows = []
+    for guid, group in db.groups().items():
+        if not isinstance(group, dict) or not group.get("active"):
+            continue
+        rows.append({
+            "guid": str(guid),
+            "title": str(group.get("title") or "گروه بدون نام")[:100],
+            "active": True,
+            "ghost_shield": bool(group.get("ghost_shield")),
+            "anti_raid": bool(group.get("anti_raid_enabled")),
+        })
+    return web.json_response({"ok": True, "groups": rows})
+
+
+async def _developer_api_group(request):
+    await _developer_api_guard(request)
+    guid = str(request.match_info.get("guid", ""))
+    group = db.groups().get(guid)
+    if not isinstance(group, dict) or not group.get("active"):
+        raise web.HTTPNotFound()
+    return web.json_response({
+        "ok": True,
+        "group": {
+            "guid": guid,
+            "title": str(group.get("title") or "گروه بدون نام")[:100],
+            "active": True,
+            "ghost_shield": bool(group.get("ghost_shield")),
+            "anti_raid": bool(group.get("anti_raid_enabled")),
+            "locks": {str(k): bool(v) for k, v in (group.get("locks") or {}).items()},
+            "member_count": int(group.get("member_count") or 0),
+        },
+    })
+
+
 async def start(client, api, me_guid, dispatch):
     """Start the HTTP panel in the bot's existing asyncio loop."""
     global _CLIENT, _API, _ME_GUID, _DISPATCH, _RUNNER
@@ -1442,6 +1513,10 @@ async def start(client, api, me_guid, dispatch):
     _CLIENT, _API, _ME_GUID, _DISPATCH = client, api, str(me_guid), dispatch
     app = web.Application(client_max_size=32 * 1024)
     app.router.add_get("/health", _health)
+    app.router.add_get("/api/v1/status", _developer_api_status)
+    app.router.add_get("/api/v1/dashboard", _developer_api_status)
+    app.router.add_get("/api/v1/groups", _developer_api_groups)
+    app.router.add_get("/api/v1/groups/{guid}", _developer_api_group)
     app.router.add_get("/creator/{creator_id}", _creator_dashboard)
     app.router.add_post("/creator/{creator_id}/action", _creator_action)
     app.router.add_get("/group/{guid}", _dashboard)
