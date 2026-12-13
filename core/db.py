@@ -267,6 +267,107 @@ class DB:
         self.save("backups")
         return code
 
+
+    # ------------------------- نگهبان فضای دیتابیس -------------------------
+    DB_LIMIT_BYTES = 500 * 1024 * 1024
+    DB_CLEANUP_TRIGGER_BYTES = 350 * 1024 * 1024
+
+    def _storage_sizes(self):
+        """Return allocated database sizes in bytes for both independent services."""
+        sizes = {"postgres": 0, "mysql": 0}
+        row = self._pg_execute("SELECT pg_database_size(current_database())", fetch=True)
+        if row:
+            sizes["postgres"] = int(row[0] or 0)
+        parsed = urlparse(self.urls["mysql"])
+        database = unquote(parsed.path.strip("/").split("/")[0])
+        conn = self._mysql_connect()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT COALESCE(SUM(data_length + index_length), 0) "
+                "FROM information_schema.tables WHERE table_schema=%s",
+                (database,)
+            )
+            row = cur.fetchone()
+            sizes["mysql"] = int((row[0] if row else 0) or 0)
+            cur.close()
+        finally:
+            conn.close()
+        return sizes
+
+    def _prune_mysql_history(self, now=None):
+        """Discard only old message-history entries; user/group/settings data is untouched."""
+        now = float(now or time.time())
+        changed = False
+        cutoff = now - 30 * 86400
+        history = self.data.get("history", {})
+        if not isinstance(history, dict):
+            return False
+        for guid, entries in list(history.items()):
+            if not isinstance(entries, list):
+                continue
+            kept = [
+                item for item in entries
+                if isinstance(item, dict) and float(item.get("t") or 0) >= cutoff
+            ]
+            # Bound a single busy group's retained history even if timestamps are missing.
+            kept = kept[-1000:]
+            if len(kept) != len(entries):
+                history[guid] = kept
+                changed = True
+        if changed:
+            self.save("history")
+        return changed
+
+    def _prune_mysql_backups(self):
+        """Keep the three newest restorable snapshots per group."""
+        backups = self.data.get("backups", {})
+        if not isinstance(backups, dict):
+            return False
+        by_group = {}
+        for code, item in backups.items():
+            if isinstance(item, dict):
+                by_group.setdefault(str(item.get("guid") or ""), []).append(
+                    (float(item.get("created") or 0), str(code))
+                )
+        remove = set()
+        for rows in by_group.values():
+            rows.sort(reverse=True)
+            remove.update(code for _created, code in rows[3:])
+        if remove:
+            for code in remove:
+                backups.pop(code, None)
+            self.save("backups")
+            return True
+        return False
+
+    def storage_guard(self):
+        """Check each provider independently; prune only explicitly disposable data."""
+        before = self._storage_sizes()
+        report = {"before": before, "after": before, "cleaned": [], "limit_mb": 500, "trigger_mb": 350}
+        trigger = self.DB_CLEANUP_TRIGGER_BYTES
+        for engine, used in before.items():
+            if used < trigger:
+                continue
+            if engine == "mysql":
+                if self._prune_mysql_history():
+                    report["cleaned"].append("mysql:history")
+                if self._prune_mysql_backups():
+                    report["cleaned"].append("mysql:old_backups")
+            else:
+                # PostgreSQL contains the authoritative groups/users/settings.
+                # Never delete those records automatically. VACUUM only makes
+                # already-free row space reusable without dropping user data.
+                self._pg_execute("VACUUM (ANALYZE) documents")
+                report["cleaned"].append("postgres:vacuum_analyze")
+        report["after"] = self._storage_sizes()
+        report["over_limit"] = {
+            engine: round(size / (1024 * 1024), 2)
+            for engine, size in report["after"].items()
+            if size >= self.DB_LIMIT_BYTES
+        }
+        return report
+
     # ------------------------- گروه -------------------------
     def group(self, guid):
         if not guid:
