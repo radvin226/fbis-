@@ -151,6 +151,13 @@ PV_REQUIRE_LINK_MESSAGE = True
 PV_QUOTE_REPLIES = True
 PV_SPLUS_ONLY_DOMAINS = ("splus.ir", "splusapp.ir", "splusplus.ir")
 
+# ========================= مدل محلی Ollama =========================
+# آدرس خصوصی سرویس Ollama؛ در صورت خالی بودن، سخنگوی داخلی قبلی فعال می‌ماند.
+OLLAMA_URL = os.getenv("FBI_OLLAMA_URL", "").strip().rstrip("/")
+OLLAMA_MODEL = os.getenv("FBI_OLLAMA_MODEL", "qwen3:1.7b").strip() or "qwen3:1.7b"
+OLLAMA_TIMEOUT = int(os.getenv("FBI_OLLAMA_TIMEOUT", "35"))
+OLLAMA_MEMORY = os.getenv("FBI_OLLAMA_MEMORY", "1").strip().lower() not in {"0", "false", "no", "off"}
+
 # ========================= سخنگوی داخلی و خروج خودکار =========================
 SPEAKER_COOLDOWN_SECONDS = 8        # حداقل فاصلهٔ پاسخ‌های بدون خطاب (ثانیه)
 ADMIN_WATCH_INTERVAL_SECONDS = 600  # هر چند ثانیه وضعیت ادمین بودن FBI در گروه‌ها بررسی شود
