@@ -288,6 +288,7 @@ PET_SHOP = (
 PET_BUY_CMD = re.compile(r"خرید پت\s+(.+)")
 PET_SELL_CMD = re.compile(r"فروش پت(?:\s+(\d+))?")
 PET_SELECT_CMD = re.compile(r"(?:انتخاب پت|پت فعال)\s+(\d+)")
+PET_IMAGE_CMD = re.compile(r"عکس پت\s*(\d*)")
 PET_ACTION_CMD = re.compile(r"(غذا دادن|بازی با پت|نوازش پت)\s*(\d*)")
 PET_FOOD_COST, PET_FOOD_HUNGER, PET_FISH_HUNGER = 10, 40, 30
 PET_PLAY_HAPPY, PET_PET_HAPPY = 20, 10
@@ -464,6 +465,24 @@ async def _pet_status(ctx):
     lines += notes
     lines.append("\nانتخاب: انتخاب پت [شماره] | فروش: فروش پت [شماره]")
     await ctx.reply("\n".join(lines))
+    return True
+
+
+async def _show_pet_photo(ctx, pet_id=None):
+    g, uid = db.feature_group(ctx.guid), str(ctx.author)
+    user_pets = _user_pets(g, uid)
+    if not user_pets:
+        await ctx.reply("🐾 هنوز پت نداری.")
+        return True
+    if pet_id is None and len(user_pets) > 1:
+        await ctx.reply("شمارهٔ پت را مشخص کن: عکس پت [شماره]")
+        return True
+    pet_id, pet = _pet_choice(g, uid, pet_id)
+    if not pet:
+        await ctx.reply("شمارهٔ پت پیدا نشد.")
+        return True
+    name = PET_SHOP[int(pet["kind"])][0]
+    await _pet_photo(ctx, pet, f"🐾 عکس پت شمارهٔ {pet_id}: {name}")
     return True
 
 
@@ -686,6 +705,9 @@ async def handle(ctx) -> bool:
     m = PET_SELECT_CMD.fullmatch(text)
     if m:
         return await _select_pet(ctx, m.group(1))
+    m = PET_IMAGE_CMD.fullmatch(text)
+    if m:
+        return await _show_pet_photo(ctx, m.group(1) or None)
     m = PET_ACTION_CMD.fullmatch(text)
     if m:
         action, pet_id = m.group(1), m.group(2) or None
