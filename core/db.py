@@ -238,7 +238,7 @@ class DB:
         "smart_warns", "ghost_shield", "ghost_state", "ghost_hits",
         "anti_raid_enabled", "anti_raid_window", "anti_raid_threshold",
         "anti_raid_duration", "raid_mode_until", "raid_join_events",
-        "raid_new_users", "raid_filtered", "group_memory", "permission_matrix",
+        "raid_new_users", "raid_filtered", "group_memory", "permission_matrix", "active_profile_frames",
         "plugins", "automations", "backup_auto", "backup_last_at", "backup_last_code",
     )
 
