@@ -92,6 +92,8 @@ private fun FBIControlApp() {
     var tab by remember { mutableStateOf("home") }
     var groups by remember { mutableStateOf(listOf<GroupItem>()) }
     var ranks by remember { mutableStateOf(listOf<RankItem>()) }
+    var chatterRanks by remember { mutableStateOf(listOf<RankItem>()) }
+    var groupRanks by remember { mutableStateOf(listOf<RankItem>()) }
     var selected by remember { mutableStateOf<GroupItem?>(null) }
     var showAdd by remember { mutableStateOf(false) }
     var newGroupId by remember { mutableStateOf("") }
@@ -107,11 +109,16 @@ private fun FBIControlApp() {
                 val g = groupArray.optJSONObject(i) ?: return@mapNotNull null
                 GroupItem(g.optString("id"), g.optString("name", "گروه"), g.optInt("members"), g.optLong("messages"))
             }
-            val rankArray = data.optJSONArray("leaderboard") ?: JSONArray()
-            ranks = (0 until rankArray.length()).mapNotNull { i ->
-                val r = rankArray.optJSONObject(i) ?: return@mapNotNull null
-                RankItem(r.optString("id"), r.optString("name"), r.optString("avatar"), r.optLong("score"), r.optString("group"))
+            fun parseRanks(key: String): List<RankItem> {
+                val arr = data.optJSONArray(key) ?: JSONArray()
+                return (0 until arr.length()).mapNotNull { i ->
+                    val item = arr.optJSONObject(i) ?: return@mapNotNull null
+                    RankItem(item.optString("id"), item.optString("name"), item.optString("avatar"), item.optLong("score"), item.optString("group"))
+                }
             }
+            ranks = parseRanks("leaderboard")
+            chatterRanks = parseRanks("top_chatters")
+            groupRanks = parseRanks("group_leaderboard").map { it.copy(group = "پیام‌ها: " + it.score) }
             error = ""
         } catch (e: Exception) { error = e.message ?: "خطا در دریافت اطلاعات" }
     }
@@ -174,7 +181,7 @@ private fun FBIControlApp() {
                 )
             } else {
                 MainDashboard(
-                    tab = tab, onTab = { tab = it }, groups = groups, ranks = ranks,
+                    tab = tab, onTab = { tab = it }, groups = groups, ranks = ranks, chatterRanks = chatterRanks, groupRanks = groupRanks,
                     busy = busy, error = error,
                     onRefresh = { scope.launch { busy = true; refresh(); busy = false } },
                     onGroup = { group ->
@@ -195,7 +202,7 @@ private fun FBIControlApp() {
                         } catch (e: Exception) { error = e.message ?: "افزودن گروه انجام نشد" }
                         busy = false
                     },
-                    onLogout = { token = null; groups = emptyList(); ranks = emptyList() }
+                    onLogout = { token = null; groups = emptyList(); ranks = emptyList(); chatterRanks = emptyList(); groupRanks = emptyList() }
                 )
             }
             if (showAdd) {
@@ -243,7 +250,7 @@ private fun LoginScreen(
 
 @Composable
 private fun MainDashboard(
-    tab: String, onTab: (String) -> Unit, groups: List<GroupItem>, ranks: List<RankItem>,
+    tab: String, onTab: (String) -> Unit, groups: List<GroupItem>, ranks: List<RankItem>, chatterRanks: List<RankItem>, groupRanks: List<RankItem>,
     busy: Boolean, error: String, onRefresh: () -> Unit, onGroup: (GroupItem) -> Unit,
     onAdd: () -> Unit, onAddSubmit: (String) -> Unit, onLogout: () -> Unit
 ) {
@@ -259,11 +266,15 @@ private fun MainDashboard(
         }
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(tab == "groups", { onTab("groups") }, label = { Text("گروه‌ها") })
-            FilterChip(tab == "leaders", { onTab("leaders") }, label = { Text("لیدربورد") })
+            FilterChip(tab == "points", { onTab("points") }, label = { Text("امتیازها") })
+            FilterChip(tab == "chatters", { onTab("chatters") }, label = { Text("پرحرف‌ها") })
+            FilterChip(tab == "busy_groups", { onTab("busy_groups") }, label = { Text("گروه‌ها") })
             FilterChip(tab == "home", { onTab("home") }, label = { Text("خانه") })
         }
         when (tab) {
-            "leaders" -> Leaderboard(ranks)
+            "points" -> Leaderboard(ranks)
+            "chatters" -> Leaderboard(chatterRanks)
+            "busy_groups" -> Leaderboard(groupRanks)
             "groups" -> {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("گروه‌های تحت مالکیت", fontWeight = FontWeight.Bold)
@@ -277,7 +288,7 @@ private fun MainDashboard(
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text("دسترسی سریع", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     ActionTile("مدیریت گروه‌ها", "قفل‌ها، بن‌ها، ادمین‌ها و سخنگو", Icons.Default.Groups) { onTab("groups") }
-                    ActionTile("لیدربورد سراسری", "فعال‌ترین کاربران و گروه‌ها", Icons.Default.Leaderboard) { onTab("leaders") }
+                    ActionTile("لیدربورد امتیازها", "امتیاز کاربران، پرحرف‌ترین‌ها و گروه‌های شلوغ", Icons.Default.Leaderboard) { onTab("points") }
                     ActionTile("افزودن گروه", "ثبت شناسه گروه تحت مالکیت", Icons.Default.AddCircle) { onAdd() }
                 }
             }
