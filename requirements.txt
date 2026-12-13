@@ -14,3 +14,4 @@ psycopg2-binary
 SpeechRecognition
 psycopg2-binary
 mysql-connector-python
+Pillow>=10.0.0
