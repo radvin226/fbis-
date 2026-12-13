@@ -85,8 +85,8 @@ class FBIControl(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title(APP_NAME)
-        self.geometry("1120x760")
-        self.minsize(940, 640)
+        self.geometry("1280x840")
+        self.minsize(1020, 700)
         self.configure(bg=BG)
         self.api = MobileApi()
         self.groups = []
@@ -101,16 +101,16 @@ class FBIControl(tk.Tk):
             style.theme_use("clam")
         except tk.TclError:
             pass
-        style.configure("Treeview", background=PANEL, foreground=TEXT,
-                        fieldbackground=PANEL, rowheight=32, borderwidth=0,
+        style.configure("Treeview", background="#111A2B", foreground=TEXT,
+                        fieldbackground="#111A2B", rowheight=44, borderwidth=0,
                         font=("Segoe UI", 10))
-        style.configure("Treeview.Heading", background=PANEL_2, foreground=TEXT,
+        style.configure("Treeview.Heading", background="#202B42", foreground="#C9C2FF",
                         font=("Segoe UI", 10, "bold"), relief="flat")
         style.map("Treeview", background=[("selected", "#4C1D95")],
                   foreground=[("selected", "white")])
         style.configure("TNotebook", background=BG, borderwidth=0)
         style.configure("TNotebook.Tab", background=PANEL_2, foreground=TEXT,
-                        padding=(18, 10), font=("Segoe UI", 10, "bold"))
+                        padding=(20, 12), font=("Segoe UI", 10, "bold"))
         style.map("TNotebook.Tab", background=[("selected", PURPLE)])
 
     def _button(self, parent, text, command, color=PURPLE, width=None):
@@ -196,10 +196,18 @@ class FBIControl(tk.Tk):
             pass
         title_box = tk.Frame(header, bg=BG)
         title_box.pack(side="left", padx=12)
-        self._label(title_box, "FBI CONTROL", 21, PURPLE, True, bg=BG).pack(anchor="w")
-        self._label(title_box, "مدیریت هوشمند گروه‌ها", 9, MUTED, bg=BG).pack(anchor="w")
+        self._label(title_box, "FBI CONTROL", 23, TEXT, True, bg=BG).pack(anchor="w")
+        self._label(title_box, "COMMAND CENTER  •  مدیریت هوشمند گروه‌ها", 9, "#B7A8FF", True, bg=BG).pack(anchor="w")
         self._button(header, "خروج", self._logout, color="#7F1D1D").pack(side="right", padx=4)
         self._button(header, "به‌روزرسانی", self._refresh_dashboard, color=PANEL_2).pack(side="right", padx=4)
+
+        hero = tk.Frame(self, bg="#1A2140", highlightthickness=1, highlightbackground="#39345F")
+        hero.pack(fill="x", padx=26, pady=(0, 14))
+        hero_inner = tk.Frame(hero, bg="#1A2140")
+        hero_inner.pack(fill="x", padx=22, pady=17)
+        self._label(hero_inner, "FBI SPLUS  /  LIVE CONTROL", 9, "#B7A8FF", True, bg="#1A2140").pack(anchor="e")
+        self._label(hero_inner, "مرکز فرماندهی گروه‌ها", 21, TEXT, True, bg="#1A2140").pack(anchor="e", pady=(4, 2))
+        self._label(hero_inner, "مدیریت گروه‌ها، امنیت، اعضا و رتبه‌بندی در یک محیط یکپارچه", 9, MUTED, bg="#1A2140").pack(anchor="e")
 
         self.notebook = ttk.Notebook(self)
         self.notebook.pack(fill="both", expand=True, padx=22, pady=(0, 20))
@@ -216,19 +224,22 @@ class FBIControl(tk.Tk):
     def _build_groups_tab(self):
         top = tk.Frame(self.groups_tab, bg=BG)
         top.pack(fill="x", padx=16, pady=14)
-        self._label(top, "گروه‌های قابل مدیریت", 16, TEXT, True, bg=BG).pack(side="right")
+        title_box = tk.Frame(top, bg=BG)
+        title_box.pack(side="right")
+        self._label(title_box, "گروه‌های قابل مدیریت", 18, TEXT, True, bg=BG).pack(anchor="e")
+        self._label(title_box, "نام واقعی گروه‌ها و آمار هر گروه", 9, MUTED, bg=BG).pack(anchor="e", pady=(3, 0))
         self._button(top, "افزودن شناسه گروه", self._add_group, color=PURPLE).pack(side="left")
         columns = ("name", "id", "members", "messages")
         self.group_tree = ttk.Treeview(self.groups_tab, columns=columns, show="headings", height=13)
         for key, title, width in [
-            ("name", "نام گروه", 330), ("id", "شناسه", 220),
-            ("members", "اعضا", 120), ("messages", "پیام‌ها", 140)
+            ("name", "نام گروه", 390), ("id", "شناسه گروه", 230),
+            ("members", "تعداد اعضا", 130), ("messages", "تعداد پیام‌ها", 150)
         ]:
             self.group_tree.heading(key, text=title)
             self.group_tree.column(key, width=width, anchor="center")
         self.group_tree.pack(fill="both", expand=True, padx=16, pady=(0, 8))
         self.group_tree.bind("<Double-1>", lambda _e: self._open_selected_group())
-        self._button(self.groups_tab, "باز کردن مدیریت گروه انتخاب‌شده",
+        self._button(self.groups_tab, "باز کردن پنل مدیریت گروه انتخاب‌شده  →",
                      self._open_selected_group).pack(pady=(4, 14))
 
     def _build_rank_tab(self, parent, key):
