@@ -117,9 +117,9 @@ DOWNLOAD_DIR = os.path.join(RUNTIME_ROOT, "downloads")
 FFMPEG_DIR = os.path.join(RUNTIME_ROOT, "ffmpeg")
 FFMPEG_BIN_DIR = os.path.join(FFMPEG_DIR, "bin")
 
-# ذخیره‌سازی دائمی فقط با PostgreSQL و MySQL انجام می‌شود.
+# PostgreSQL is the read-only source for base group/user settings; new feature state is stored in MySQL.
 DB_BACKEND = "postgres"
-DB_SCHEMA_VERSION = 18
+DB_SCHEMA_VERSION = 19
 
 # ========================= FFmpeg =========================
 # اول این متغیر را می‌خواند، بعد مسیرهای داخل پروژه و در آخر PATH سیستم.
