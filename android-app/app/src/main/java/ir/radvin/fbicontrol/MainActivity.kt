@@ -42,6 +42,7 @@ private val SurfaceDark = Color(0xFF111827)
 private val Purple = Color(0xFF8B5CF6)
 private val TextMain = Color(0xFFF4F4F5)
 private val Muted = Color(0xFF9CA3AF)
+private const val SERVER_BASE_URL = "https://enthusiastic-bravery-production.up.railway.app"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,7 +88,6 @@ private class MobileApi {
 @Composable
 private fun FBIControlApp() {
     val api = remember { MobileApi() }
-    var server by remember { mutableStateOf("https://YOUR-RAILWAY-DOMAIN") }
     var code by remember { mutableStateOf("") }
     var token by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -106,7 +106,7 @@ private fun FBIControlApp() {
     suspend fun refresh() {
         val t = token ?: return
         try {
-            val data = api.get(server, "/api/mobile/dashboard", t)
+            val data = api.get(SERVER_BASE_URL, "/api/mobile/dashboard", t)
             val groupArray = data.optJSONArray("groups") ?: JSONArray()
             groups = (0 until groupArray.length()).mapNotNull { i ->
                 val g = groupArray.optJSONObject(i) ?: return@mapNotNull null
@@ -132,12 +132,12 @@ private fun FBIControlApp() {
     )) {
         Surface(Modifier.fillMaxSize(), color = Bg) {
             if (token == null) {
-                LoginScreen(server, { server = it }, code, { code = it }, busy, error,
+                LoginScreen(code, { code = it }, busy, error,
                     onLogin = {
                         scope.launch {
                             busy = true; error = ""
                             try {
-                                val result = api.post(server, "/api/mobile/auth/verify", JSONObject().put("code", code))
+                                val result = api.post(SERVER_BASE_URL, "/api/mobile/auth/verify", JSONObject().put("code", code))
                                 token = result.getString("token")
                                 code = ""
                                 refresh()
@@ -152,7 +152,7 @@ private fun FBIControlApp() {
                     onRefresh = {
                         scope.launch {
                             busy = true
-                            try { groupDetails = api.get(server, "/api/mobile/groups/${selected!!.id}", token!!) }
+                            try { groupDetails = api.get(SERVER_BASE_URL, "/api/mobile/groups/${selected!!.id}", token!!) }
                             catch (e: Exception) { error = e.message ?: "خطا" }
                             busy = false
                         }
@@ -161,9 +161,9 @@ private fun FBIControlApp() {
                         scope.launch {
                             busy = true
                             try {
-                                api.post(server, "/api/mobile/groups/${selected!!.id}/locks",
+                                api.post(SERVER_BASE_URL, "/api/mobile/groups/${selected!!.id}/locks",
                                     JSONObject().put("lock", lock).put("enabled", enabled), token)
-                                groupDetails = api.get(server, "/api/mobile/groups/${selected!!.id}", token!!)
+                                groupDetails = api.get(SERVER_BASE_URL, "/api/mobile/groups/${selected!!.id}", token!!)
                                 error = ""
                             } catch (e: Exception) { error = e.message ?: "ذخیره انجام نشد" }
                             busy = false
@@ -173,9 +173,9 @@ private fun FBIControlApp() {
                         scope.launch {
                             busy = true
                             try {
-                                api.post(server, "/api/mobile/groups/${selected!!.id}/manage",
+                                api.post(SERVER_BASE_URL, "/api/mobile/groups/${selected!!.id}/manage",
                                     JSONObject().put("action", action).put("value", value), token)
-                                groupDetails = api.get(server, "/api/mobile/groups/${selected!!.id}", token!!)
+                                groupDetails = api.get(SERVER_BASE_URL, "/api/mobile/groups/${selected!!.id}", token!!)
                                 error = ""
                             } catch (e: Exception) { error = e.message ?: "عملیات انجام نشد" }
                             busy = false
@@ -191,7 +191,7 @@ private fun FBIControlApp() {
                         selected = group
                         scope.launch {
                             busy = true
-                            try { groupDetails = api.get(server, "/api/mobile/groups/${group.id}", token!!) }
+                            try { groupDetails = api.get(SERVER_BASE_URL, "/api/mobile/groups/${group.id}", token!!) }
                             catch (e: Exception) { error = e.message ?: "خطا" }
                             busy = false
                         }
@@ -201,7 +201,7 @@ private fun FBIControlApp() {
                         scope.launch {
                             busy = true
                             try {
-                                api.post(server, "/api/mobile/groups", JSONObject().put("group_id", id), token)
+                                api.post(SERVER_BASE_URL, "/api/mobile/groups", JSONObject().put("group_id", id), token)
                                 newGroupId = ""
                                 showAdd = false
                                 refresh()
@@ -213,7 +213,7 @@ private fun FBIControlApp() {
                             }
                         }
                     },
-                    onLogout = { scope.launch { try { api.post(server, "/api/mobile/auth/logout", JSONObject(), token) } catch (_: Exception) { }; token = null; groups = emptyList(); ranks = emptyList(); chatterRanks = emptyList(); groupRanks = emptyList() } }
+                    onLogout = { scope.launch { try { api.post(SERVER_BASE_URL, "/api/mobile/auth/logout", JSONObject(), token) } catch (_: Exception) { }; token = null; groups = emptyList(); ranks = emptyList(); chatterRanks = emptyList(); groupRanks = emptyList() } }
                 )
             }
             if (showAdd) {
@@ -221,7 +221,7 @@ private fun FBIControlApp() {
                     onDismissRequest = { showAdd = false },
                     title = { Text("افزودن گروه") },
                     text = { OutlinedTextField(newGroupId, { newGroupId = it }, label = { Text("کد / شناسه گروه") }, singleLine = true) },
-                    confirmButton = { TextButton(onClick = { if (newGroupId.isNotBlank()) scope.launch { busy = true; try { api.post(server, "/api/mobile/groups", JSONObject().put("group_id", newGroupId), token); newGroupId = ""; showAdd = false; refresh() } catch (e: Exception) { error = e.message ?: "افزودن گروه انجام نشد" }; busy = false } }) { Text("افزودن") } },
+                    confirmButton = { TextButton(onClick = { if (newGroupId.isNotBlank()) scope.launch { busy = true; try { api.post(SERVER_BASE_URL, "/api/mobile/groups", JSONObject().put("group_id", newGroupId), token); newGroupId = ""; showAdd = false; refresh() } catch (e: Exception) { error = e.message ?: "افزودن گروه انجام نشد" }; busy = false } }) { Text("افزودن") } },
                     dismissButton = { TextButton(onClick = { showAdd = false }) { Text("انصراف") } },
                     containerColor = SurfaceDark
                 )
@@ -232,7 +232,7 @@ private fun FBIControlApp() {
 
 @Composable
 private fun LoginScreen(
-    server: String, onServer: (String) -> Unit, code: String, onCode: (String) -> Unit,
+    code: String, onCode: (String) -> Unit,
     busy: Boolean, error: String, onLogin: () -> Unit
 ) {
     var localBusy by remember { mutableStateOf(false) }
@@ -245,12 +245,11 @@ private fun LoginScreen(
         Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("ورود مالک", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(server, onServer, label = { Text("آدرس سرور HTTPS") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(code, onCode, label = { Text("کد یک‌بارمصرف دریافتی از بات") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (error.isNotBlank()) Text(error, color = Color(0xFFF87171), fontSize = 12.sp)
-                Button(onClick = onLogin, enabled = !busy && code.length >= 4 && server.startsWith("https://"),
+                Button(onClick = onLogin, enabled = !busy && code.length == 6,
                     modifier = Modifier.fillMaxWidth().height(50.dp)) {
                     if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White)
                     else Text("ورود به پنل")
