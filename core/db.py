@@ -210,6 +210,33 @@ class DB:
                 payload = json.dumps(self.data[n], ensure_ascii=False, separators=(",", ":"))
                 if payload == self._persisted_payloads.get(n):
                     continue
+                # Fail closed: once a provider's logical database reaches 350 MiB,
+                # refuse further document writes instead of growing it silently.
+                # This measures database contents, not Railway volume/WAL usage.
+                if store == "postgres":
+                    row = self._pg_execute("SELECT pg_database_size(current_database())", fetch=True)
+                    used = int(row[0] or 0) if row else 0
+                else:
+                    parsed = urlparse(self.urls["mysql"])
+                    database = unquote(parsed.path.strip("/").split("/")[0])
+                    conn = self._mysql_connect()
+                    try:
+                        cur = conn.cursor()
+                        cur.execute(
+                            "SELECT COALESCE(SUM(data_length + index_length), 0) "
+                            "FROM information_schema.tables WHERE table_schema=%s",
+                            (database,)
+                        )
+                        row = cur.fetchone()
+                        used = int((row[0] if row else 0) or 0)
+                        cur.close()
+                    finally:
+                        conn.close()
+                if used >= self.DB_CLEANUP_TRIGGER_BYTES:
+                    raise RuntimeError(
+                        f"{store} database write blocked: usage {used / (1024*1024):.1f} MiB "
+                        f"reached configured safety threshold 350 MiB; provision/migrate storage first"
+                    )
                 now = time.time()
                 if store == "postgres":
                     self._save_postgres(n, self.data[n])
