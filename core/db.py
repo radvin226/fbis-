@@ -54,6 +54,12 @@ class DB:
         self.data.setdefault("meta", {})
         self.data["meta"]["schema_version"] = getattr(config, "DB_SCHEMA_VERSION", 1)
         self.data["meta"]["backend"] = self.backend
+        # Cache the loaded document payloads so routine save() calls do not
+        # generate redundant PostgreSQL upserts when base group data is unchanged.
+        self._persisted_payloads = {
+            name: json.dumps(self.data[name], ensure_ascii=False, separators=(",", ":"))
+            for name in FILES
+        }
 
     # ------------------------- IO -------------------------
     def _file(self, name):
@@ -202,6 +208,8 @@ class DB:
             try:
                 store = self._route(n)
                 payload = json.dumps(self.data[n], ensure_ascii=False, separators=(",", ":"))
+                if payload == self._persisted_payloads.get(n):
+                    continue
                 now = time.time()
                 if store == "postgres":
                     self._save_postgres(n, self.data[n])
@@ -217,6 +225,7 @@ class DB:
                         cur.close()
                     finally:
                         conn.close()
+                self._persisted_payloads[n] = payload
             except Exception:
                 # خطای PostgreSQL نباید بی‌صدا نادیده گرفته شود؛ در غیر این صورت
                 # ممکن است برنامه تصور کند داده ذخیره شده ولی در واقع نشده باشد.
