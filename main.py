@@ -1880,7 +1880,7 @@ async def dispatch(message, *, edited=False, internal=False):
 
     try:
         if await elite_features.moderate(ctx):
-            db.save(("groups", "stats", "history", "users"))
+            db.save(("stats", "history", "users"))
             return
     except Exception as exc:
         log.debug("elite security moderation failed: %s", exc)
@@ -1909,7 +1909,10 @@ async def dispatch(message, *, edited=False, internal=False):
     for module in MODULES:
         try:
             if await module.handle(ctx):
-                db.save(("groups", "stats", "history", "users"))
+                if module is elite_features:
+                    db.save(("stats", "history", "users"))
+                else:
+                    db.save(("groups", "stats", "history", "users"))
                 return
         except Exception as exc:
             log.exception("module %s failed", module.__name__)
