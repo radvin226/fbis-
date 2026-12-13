@@ -154,7 +154,7 @@ PV_SPLUS_ONLY_DOMAINS = ("splus.ir", "splusapp.ir", "splusplus.ir")
 # ========================= مدل محلی Ollama =========================
 # آدرس خصوصی سرویس Ollama؛ در صورت خالی بودن، سخنگوی داخلی قبلی فعال می‌ماند.
 OLLAMA_URL = os.getenv("FBI_OLLAMA_URL", "").strip().rstrip("/")
-OLLAMA_MODEL = os.getenv("FBI_OLLAMA_MODEL", "qwen3:1.7b").strip() or "qwen3:1.7b"
+OLLAMA_MODEL = os.getenv("FBI_OLLAMA_MODEL", "qwen3:0.6b").strip() or "qwen3:0.6b"
 OLLAMA_TIMEOUT = int(os.getenv("FBI_OLLAMA_TIMEOUT", "35"))
 OLLAMA_MEMORY = os.getenv("FBI_OLLAMA_MEMORY", "1").strip().lower() not in {"0", "false", "no", "off"}
 
