@@ -151,6 +151,13 @@ PV_REQUIRE_LINK_MESSAGE = True
 PV_QUOTE_REPLIES = True
 PV_SPLUS_ONLY_DOMAINS = ("splus.ir", "splusapp.ir", "splusplus.ir")
 
+# ========================= Hugging Face AI =========================
+HF_TOKEN = os.getenv("HF_TOKEN", "").strip()
+HF_MODEL = os.getenv("HF_MODEL", "Qwen/Qwen3-4B-Instruct-2507:cheapest").strip()
+HF_TIMEOUT = int(os.getenv("HF_TIMEOUT", "35"))
+HF_MAX_TOKENS = int(os.getenv("HF_MAX_TOKENS", "240"))
+HF_MEMORY = os.getenv("HF_MEMORY", "1").strip().lower() not in {"0", "false", "no", "off"}
+
 # ========================= مدل محلی Ollama =========================
 # آدرس خصوصی سرویس Ollama؛ در صورت خالی بودن، سخنگوی داخلی قبلی فعال می‌ماند.
 OLLAMA_URL = os.getenv("FBI_OLLAMA_URL", "").strip().rstrip("/")
