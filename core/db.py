@@ -306,10 +306,15 @@ class DB:
         for guid, entries in list(history.items()):
             if not isinstance(entries, list):
                 continue
-            kept = [
-                item for item in entries
-                if isinstance(item, dict) and float(item.get("t") or 0) >= cutoff
-            ]
+            kept = []
+            for item in entries:
+                if not isinstance(item, dict):
+                    continue
+                try:
+                    if float(item.get("t") or 0) >= cutoff:
+                        kept.append(item)
+                except (TypeError, ValueError):
+                    continue
             # Bound a single busy group's retained history even if timestamps are missing.
             kept = kept[-1000:]
             if len(kept) != len(entries):
