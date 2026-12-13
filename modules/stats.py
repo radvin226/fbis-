@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import re
+import io
+import base64
 import asyncio
 import copy
 import time
@@ -216,9 +218,13 @@ async def _user_stat(ctx, guid):
     if avatar:
         try:
             # قاب فقط برای کاربری اعمال می‌شود که آن را در فروشگاه همین گروه خریده باشد.
-            inventory = (db.feature_group(ctx.guid).get("inventory") or {}).get(guid, [])
+            feature_data = db.feature_group(ctx.guid)
+            inventory = (feature_data.get("inventory") or {}).get(guid, [])
             if "قاب پروفایل" in inventory:
-                framed_avatar = _profile_frame(avatar, guid)
+                custom_frames = feature_data.get("custom_profile_frames") or {}
+                custom_frame = custom_frames.get(guid)
+                frame_data = custom_frame.get("image_base64") if isinstance(custom_frame, dict) else None
+                framed_avatar = _profile_frame(avatar, guid, frame_data=frame_data)
             await ctx.api.send_photo(ctx.guid, framed_avatar or avatar, caption, ctx.message_id)
         finally:
             for path in (avatar, framed_avatar):
@@ -250,8 +256,8 @@ async def _avatar(ctx, guid):
     return path if res and os.path.isfile(path) and os.path.getsize(path) > 100 else None
 
 
-def _profile_frame(avatar_path, guid):
-    """Render the purchased gold profile frame around the user's real avatar."""
+def _profile_frame(avatar_path, guid, frame_data=None):
+    """Composite a user's transparent PNG frame over their profile photo."""
     try:
         from PIL import Image, ImageDraw, ImageOps
         size, margin = 640, 54
@@ -264,21 +270,25 @@ def _profile_frame(avatar_path, guid):
         )
         canvas.paste(photo.convert("RGBA"), (margin, margin), mask)
 
-        draw = ImageDraw.Draw(canvas)
-        gold = (232, 183, 72, 255)
-        light_gold = (255, 226, 151, 255)
-        draw.rounded_rectangle((18, 18, size - 18, size - 18), radius=104, outline=gold, width=17)
-        draw.rounded_rectangle((37, 37, size - 37, size - 37), radius=88, outline=light_gold, width=4)
+        if frame_data:
+            overlay_bytes = base64.b64decode(frame_data, validate=True)
+            overlay = Image.open(io.BytesIO(overlay_bytes)).convert("RGBA")
+            overlay = ImageOps.fit(overlay, (size, size), method=Image.Resampling.LANCZOS)
+            canvas.alpha_composite(overlay)
+        else:
+            draw = ImageDraw.Draw(canvas)
+            gold = (232, 183, 72, 255)
+            light_gold = (255, 226, 151, 255)
+            draw.rounded_rectangle((18, 18, size - 18, size - 18), radius=104, outline=gold, width=17)
+            draw.rounded_rectangle((37, 37, size - 37, size - 37), radius=88, outline=light_gold, width=4)
+            for cx, cy in ((34, 34), (size - 34, 34), (34, size - 34), (size - 34, size - 34)):
+                r = 13
+                draw.polygon(((cx, cy-r), (cx+r, cy), (cx, cy+r), (cx-r, cy)), fill=light_gold)
 
-        # چهار تزئین الماسی قاب
-        for cx, cy in ((34, 34), (size - 34, 34), (34, size - 34), (size - 34, size - 34)):
-            r = 13
-            draw.polygon(((cx, cy-r), (cx+r, cy), (cx, cy+r), (cx-r, cy)), fill=light_gold)
         output = os.path.join(config.TEMP_DIR, f"profile_framed_{str(guid)[:20]}.jpg")
         canvas.convert("RGB").save(output, "JPEG", quality=94, optimize=True)
         return output
     except Exception:
-        # اگر پردازش تصویر در محیطی در دسترس نبود، آمار با عکس اصلی ارسال می‌شود.
         return None
 
 
