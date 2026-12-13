@@ -319,6 +319,96 @@ async def group_manage(request):
     return web.json_response({"error": "عملیات ناشناخته است."}, status=400)
 
 
+
+async def creator_command(request):
+    """Run an existing private creator command through the bot's real dispatcher."""
+    uid = _auth(request)
+    if not uid:
+        return web.json_response({"error": "نشست نامعتبر یا منقضی شده است."}, status=401)
+    if uid != "56597421" or not subscription.is_sudo(uid):
+        return web.json_response({"error": "این بخش فقط برای سازندهٔ اصلی FBI فعال است."}, status=403)
+    try:
+        payload = await request.json()
+    except Exception:
+        return web.json_response({"error": "درخواست JSON معتبر نیست."}, status=400)
+    command = str(payload.get("command") or "").strip()
+    if not command or len(command) > 1500:
+        return web.json_response({"error": "دستور خالی یا بیش از حد طولانی است."}, status=400)
+    normalized = utils.normalize(command)
+    allowed = (
+        normalized == "/owner"
+        or normalized in {"لغو اشتراک", "تبلیغات", "تبلیغات لغو", "لغو تبلیغات",
+                          "لیست ادمین", "لیست ویژه", "مقامم", "زیرپرچم من",
+                          "لغو زیرپرچم", "لیست زیرپرچم", "فعال سازی سراسری",
+                          "عضویت مالکان", "وضعیت عضویت مالکان", "لغو",
+                          "پیوی", "گروه", "هردو"}
+        or bool(re.fullmatch(r"(?:تمدید اشتراک|لغو اشتراک|هدیه اشتراک تکی)\s+-?\d{1,40}", normalized))
+        or bool(re.fullmatch(r"هدیه اشتراک سراسری\s+\d{1,4}", normalized))
+        or bool(re.fullmatch(r"هدیه اشتراک تکی\s+-?\d{1,40}\s+\d{1,4}", normalized))
+        or bool(re.fullmatch(r"اطلاع\s?رسانی\s+.{1,1400}", command, re.S))
+        or bool(re.fullmatch(r"برکناری\s+-?\d{1,40}", normalized))
+        or bool(re.fullmatch(r"\d{1,4}", normalized))
+    )
+    if not allowed:
+        return web.json_response({"error": "این دستور در پنل سازنده مجاز نیست."}, status=400)
+    if panel._DISPATCH is None:
+        return web.json_response({"error": "مسیریاب اصلی ربات در دسترس نیست."}, status=503)
+    fake_message = SimpleNamespace(
+        chat_id=uid, sender_id=uid, id="", message_id="",
+        raw_text=command, text=command, is_group=False,
+        is_private=True, is_channel=False, is_me=False, out=False,
+    )
+    try:
+        await panel._DISPATCH(fake_message, internal=True)
+        return web.json_response({"ok": True, "message": "دستور اجرا شد؛ پاسخ و نتیجه در پیوی FBI ارسال می‌شود."})
+    except Exception as exc:
+        log.exception("creator desktop command failed")
+        return web.json_response({"error": "اجرای دستور ناموفق بود: " + type(exc).__name__}, status=502)
+
+
+async def creator_broadcast(request):
+    """Text-only creator advertisement broadcast from the desktop control panel."""
+    uid = _auth(request)
+    if not uid:
+        return web.json_response({"error": "نشست نامعتبر یا منقضی شده است."}, status=401)
+    if uid != "56597421" or not subscription.is_sudo(uid):
+        return web.json_response({"error": "این بخش فقط برای سازندهٔ اصلی FBI فعال است."}, status=403)
+    try:
+        payload = await request.json()
+    except Exception:
+        return web.json_response({"error": "درخواست JSON معتبر نیست."}, status=400)
+    message = str(payload.get("message") or "").strip()[:3000]
+    target = str(payload.get("target") or "both")
+    if not message or target not in {"users", "groups", "both"}:
+        return web.json_response({"error": "متن یا مقصد تبلیغ معتبر نیست."}, status=400)
+    users = [str(x) for x in db.data.get("users", {}) if str(x).lstrip("-").isdigit()
+             and str(x) not in {str(x) for x in getattr(panel, "_CREATOR_IDS", ())}]
+    groups = [str(gid) for gid, group in db.data.get("groups", {}).items()
+              if group.get("active") and not group.get("manual_disabled")]
+    sent_users = sent_groups = failed = 0
+    body = "📢 تبلیغات FBI\n\n" + message
+    if target in {"users", "both"}:
+        for recipient in dict.fromkeys(users):
+            try:
+                if await panel._API.send(recipient, body) is not None:
+                    sent_users += 1
+                else:
+                    failed += 1
+            except Exception:
+                failed += 1
+    if target in {"groups", "both"}:
+        for recipient in groups:
+            try:
+                if await panel._API.send(recipient, body) is not None:
+                    sent_groups += 1
+                else:
+                    failed += 1
+            except Exception:
+                failed += 1
+    return web.json_response({"ok": True, "sent_users": sent_users,
+                              "sent_groups": sent_groups, "failed": failed})
+
+
 async def logout(request):
     uid = _auth(request)
     if uid:
@@ -330,6 +420,8 @@ async def logout(request):
 def register_routes(app):
     app.router.add_post("/api/mobile/auth/verify", verify)
     app.router.add_post("/api/mobile/auth/logout", logout)
+    app.router.add_post("/api/mobile/creator/command", creator_command)
+    app.router.add_post("/api/mobile/creator/broadcast", creator_broadcast)
     app.router.add_get("/api/mobile/dashboard", dashboard)
     app.router.add_post("/api/mobile/groups", add_group)
     app.router.add_get("/api/mobile/groups/{guid}", group_detail)
