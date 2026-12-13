@@ -20,6 +20,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -231,87 +234,94 @@ private fun FBIControlApp() {
 }
 
 @Composable
-private fun LoginScreen(
-    code: String, onCode: (String) -> Unit,
-    busy: Boolean, error: String, onLogin: () -> Unit
-) {
-    var localBusy by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Image(painter = painterResource(R.drawable.fbi_logo), contentDescription = "FBI CONTROL logo",
-            modifier = Modifier.size(132.dp), contentScale = ContentScale.Fit)
-        Text("FBI", color = Purple, fontSize = 42.sp, fontWeight = FontWeight.Black)
-        Text("CONTROL", color = TextMain, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Text("پنل مدیریت امن بات", color = Muted, modifier = Modifier.padding(top = 6.dp, bottom = 28.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = SurfaceDark), shape = RoundedCornerShape(22.dp)) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("ورود مالک", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                OutlinedTextField(code, onCode, label = { Text("کد یک‌بارمصرف دریافتی از بات") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    singleLine = true, modifier = Modifier.fillMaxWidth())
-                if (error.isNotBlank()) Text(error, color = Color(0xFFF87171), fontSize = 12.sp)
-                Button(onClick = onLogin, enabled = !busy && code.length == 6,
-                    modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White)
-                    else Text("ورود به پنل")
-                }
-                Text("ابتدا در پیوی بات دستور «کد اپ» را بفرست.", color = Muted, fontSize = 12.sp)
+private fun LoginScreen(code: String, onCode: (String) -> Unit, busy: Boolean, error: String, onLogin: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF080B14), Color(0xFF17132B), Color(0xFF090D18)))), contentAlignment = Alignment.Center) {
+        Column(Modifier.fillMaxWidth().padding(26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(150.dp).background(Brush.radialGradient(listOf(Color(0x668B5CF6), Color.Transparent))), contentAlignment = Alignment.Center) {
+                Image(painterResource(R.drawable.fbi_logo), "FBI CONTROL", Modifier.size(118.dp), contentScale = ContentScale.Fit)
             }
+            Text("FBI CONTROL", color = TextMain, fontSize = 30.sp, fontWeight = FontWeight.Black)
+            Text("COMMAND CENTER  •  SECURE ACCESS", color = Color(0xFFB7A8FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp, bottom = 25.dp))
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xEE151D30)), shape = RoundedCornerShape(26.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF343653))) {
+                Column(Modifier.padding(23.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("ورود مدیر سیستم", color = TextMain, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text("کد امنیتی را از گفت‌وگوی خصوصی بات دریافت کن.", color = Muted, fontSize = 12.sp)
+                    OutlinedTextField(code, { onCode(it.filter(Char::isDigit).take(6)) }, label = { Text("کد یک‌بارمصرف ۶ رقمی") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp))
+                    if (error.isNotBlank()) Text(error, color = Color(0xFFFF777F), fontSize = 12.sp)
+                    Button(onClick = onLogin, enabled = !busy && code.length == 6, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7657E8))) {
+                        if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White) else Text("ورود به مرکز فرماندهی", fontWeight = FontWeight.Bold)
+                    }
+                    Text("ابتدا در پیوی بات دستور «کد اپ» را بفرست.", color = Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+                }
+            }
+            Text("FBI SPLUS  /  CONTROL SYSTEM", color = Color(0xFF56617A), fontSize = 9.sp, modifier = Modifier.padding(top = 20.dp))
         }
     }
 }
-
 @Composable
 private fun MainDashboard(
     tab: String, onTab: (String) -> Unit, groups: List<GroupItem>, ranks: List<RankItem>, chatterRanks: List<RankItem>, groupRanks: List<RankItem>,
     busy: Boolean, error: String, onRefresh: () -> Unit, onGroup: (GroupItem) -> Unit,
     onAdd: () -> Unit, onAddSubmit: (String) -> Unit, onLogout: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF080B14), Color(0xFF0D1322), Color(0xFF080B14))))) {
+        Row(Modifier.fillMaxWidth().padding(start = 19.dp, end = 10.dp, top = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painter = painterResource(R.drawable.fbi_logo), contentDescription = "FBI CONTROL logo",
-                    modifier = Modifier.size(46.dp), contentScale = ContentScale.Fit)
-                Column(Modifier.padding(start = 10.dp)) { Text("FBI CONTROL", color = Purple, fontWeight = FontWeight.Black, fontSize = 22.sp); Text("مدیریت هوشمند گروه‌ها", color = Muted, fontSize = 12.sp) }
+                Image(painterResource(R.drawable.fbi_logo), "FBI CONTROL", Modifier.size(48.dp), contentScale = ContentScale.Fit)
+                Column(Modifier.padding(start = 10.dp)) {
+                    Text("FBI CONTROL", color = TextMain, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                    Text("COMMAND CENTER", color = Color(0xFFB7A8FF), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
             }
-            Row { IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, null, tint = TextMain) }; IconButton(onClick = onLogout) { Icon(Icons.Default.Logout, null, tint = TextMain) } }
+            Row {
+                IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, null, tint = TextMain) }
+                IconButton(onClick = onLogout) { Icon(Icons.Default.Logout, null, tint = Color(0xFFFF818A)) }
+            }
         }
-        if (error.isNotBlank()) Text(error, color = Color(0xFFF87171), modifier = Modifier.padding(horizontal = 18.dp))
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard("گروه‌های من", groups.size.toString(), Modifier.weight(1f))
-            StatCard("رتبه‌بندی", ranks.size.toString(), Modifier.weight(1f))
+        if (error.isNotBlank()) Text(error, color = Color(0xFFFF777F), modifier = Modifier.padding(horizontal = 19.dp), fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StatCard("گروه‌های تحت مدیریت", groups.size.toString(), Modifier.weight(1f))
+            StatCard("کاربران رتبه‌بندی", ranks.size.toString(), Modifier.weight(1f))
         }
-        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(tab == "groups", { onTab("groups") }, label = { Text("گروه‌ها") })
-            FilterChip(tab == "points", { onTab("points") }, label = { Text("امتیازها") })
-            FilterChip(tab == "chatters", { onTab("chatters") }, label = { Text("پرحرف‌ها") })
-            FilterChip(tab == "busy_groups", { onTab("busy_groups") }, label = { Text("گروه‌ها") })
-            FilterChip(tab == "home", { onTab("home") }, label = { Text("خانه") })
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 13.dp, vertical = 15.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("home" to "نمای کلی", "groups" to "مدیریت گروه‌ها", "points" to "امتیازها", "chatters" to "کاربران فعال", "busy_groups" to "گروه‌های پرترافیک").forEach { (key, label) ->
+                FilterChip(tab == key, { onTab(key) }, label = { Text(label, fontWeight = FontWeight.SemiBold) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF493A83), selectedLabelColor = Color.White, containerColor = Color(0xFF151D30), labelColor = Muted))
+            }
         }
         when (tab) {
             "points" -> Leaderboard(ranks)
             "chatters" -> Leaderboard(chatterRanks)
             "busy_groups" -> Leaderboard(groupRanks)
             "groups" -> {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("گروه‌های تحت مالکیت", fontWeight = FontWeight.Bold)
-                    FilledTonalButton(onClick = onAdd) { Icon(Icons.Default.Add, null); Text("افزودن") }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 19.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column {
+                        Text("مدیریت گروه‌ها", color = TextMain, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                        Text("انتخاب گروه برای ورود به تنظیمات مدیریتی", color = Muted, fontSize = 10.sp)
+                    }
+                    FilledTonalButton(onClick = onAdd, shape = RoundedCornerShape(13.dp)) { Icon(Icons.Default.Add, null); Text("افزودن") }
                 }
-                LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(groups) { GroupCard(it, onGroup) }
-                }
+                if (groups.isEmpty()) EmptyState("هنوز گروهی برای نمایش وجود ندارد.")
+                else LazyColumn(contentPadding = PaddingValues(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { items(groups) { GroupCard(it, onGroup) } }
             }
-            else -> {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("دسترسی سریع", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    ActionTile("مدیریت گروه‌ها", "قفل‌ها، بن‌ها، ادمین‌ها و سخنگو", Icons.Default.Groups) { onTab("groups") }
-                    ActionTile("لیدربورد امتیازها", "امتیاز کاربران، پرحرف‌ترین‌ها و گروه‌های شلوغ", Icons.Default.Leaderboard) { onTab("points") }
-                    ActionTile("افزودن گروه", "ثبت شناسه گروه تحت مالکیت", Icons.Default.AddCircle) { onAdd() }
+            else -> LazyColumn(contentPadding = PaddingValues(horizontal = 17.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0xFF1A2140)), shape = RoundedCornerShape(23.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF39345F))) {
+                        Column(Modifier.padding(20.dp)) {
+                            Text("FBI SPLUS  /  CONTROL SYSTEM", color = Color(0xFFB7A8FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("مرکز فرماندهی", color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 8.dp))
+                            Text("مدیریت هوشمند گروه‌ها؛ همه‌چیز یک‌جا و تحت کنترل.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+                        }
+                    }
                 }
+                item { Text("دسترسی سریع", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 17.sp) }
+                item { ActionTile("مدیریت گروه‌ها", "نام گروه‌ها، قفل‌ها، اعضا و ادمین‌ها", Icons.Default.Groups) { onTab("groups") } }
+                item { ActionTile("رتبه‌بندی امتیاز", "مشاهده کاربران برتر", Icons.Default.Leaderboard) { onTab("points") } }
+                item { ActionTile("کاربران فعال", "بیشترین مشارکت‌کنندگان", Icons.Default.EmojiEvents) { onTab("chatters") } }
+                item { ActionTile("افزودن گروه", "ثبت شناسه گروه تحت مالکیت", Icons.Default.AddCircle) { onAdd() } }
             }
         }
     }
 }
-
 @Composable
 private fun GroupScreen(
     group: GroupItem, details: JSONObject, error: String, onBack: () -> Unit, onRefresh: () -> Unit,
@@ -405,31 +415,45 @@ private fun Leaderboard(items: List<RankItem>) {
 
 @Composable
 private fun GroupCard(group: GroupItem, onClick: (GroupItem) -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable { onClick(group) }, colors = CardDefaults.cardColors(containerColor = SurfaceDark), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            Text(group.name, fontWeight = FontWeight.Bold)
-            Text(group.id, color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
-            Text("اعضا: ${group.members}   •   پیام‌ها: ${group.messages}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+    Card(Modifier.fillMaxWidth().clickable { onClick(group) }, colors = CardDefaults.cardColors(containerColor = Color(0xFF151D30)), shape = RoundedCornerShape(19.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF293650))) {
+        Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(46.dp).background(Color(0xFF302852), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Groups, null, tint = Color(0xFFB7A8FF), modifier = Modifier.size(25.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                Text(group.name, fontWeight = FontWeight.Black, color = TextMain, fontSize = 15.sp)
+                Text("شناسه: \${group.id}", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                Text("\${group.members} عضو  •  \${group.messages} پیام", color = Color(0xFFB7A8FF), fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
+            }
+            Icon(Icons.Default.ChevronRight, null, tint = Muted)
         }
     }
 }
-
 @Composable
 private fun StatCard(title: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = SurfaceDark), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.padding(16.dp)) { Text(title, color = Muted, fontSize = 12.sp); Text(value, color = Purple, fontSize = 25.sp, fontWeight = FontWeight.Bold) }
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFF171E32)), shape = RoundedCornerShape(18.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303753))) {
+        Column(Modifier.fillMaxWidth().padding(15.dp)) {
+            Text(title, color = Muted, fontSize = 10.sp)
+            Text(value, color = Color(0xFFB7A8FF), fontSize = 28.sp, fontWeight = FontWeight.Black)
+            Text("LIVE OVERVIEW", color = Color(0xFF5C6680), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
-
 @Composable
 private fun ActionTile(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(SurfaceDark, RoundedCornerShape(16.dp)).clickable { onClick() }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = Purple, modifier = Modifier.size(28.dp))
-        Column(Modifier.weight(1f).padding(start = 14.dp)) { Text(title, fontWeight = FontWeight.Bold); Text(subtitle, color = Muted, fontSize = 12.sp) }
-        Icon(Icons.Default.ChevronRight, null, tint = Muted)
+    Card(Modifier.fillMaxWidth().clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = Color(0xFF151D30)), shape = RoundedCornerShape(17.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF293650))) {
+        Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).background(Color(0xFF302852), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = Color(0xFFB7A8FF), modifier = Modifier.size(23.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                Text(title, fontWeight = FontWeight.Bold, color = TextMain)
+                Text(subtitle, color = Muted, fontSize = 11.sp)
+            }
+            Icon(Icons.Default.ChevronRight, null, tint = Muted)
+        }
     }
 }
-
 @Composable
 private fun EmptyState(message: String) {
     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { Text(message, color = Muted) }
