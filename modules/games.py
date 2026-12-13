@@ -323,7 +323,7 @@ def _upkeep(price):
     return max(1, int(price) // 50)
 
 
-def _pet_update(g, uid, now, guid=None)
+def _pet_update(g, uid, now, guid=None):
     """از آخرین بررسی تا حالا: گرسنگی، خوشحالی، هزینهٔ روزانه و فرار پت را اعمال می‌کند."""
     pets = _pets(g)
     pet = pets.get(str(uid))
