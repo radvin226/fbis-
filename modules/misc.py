@@ -8,7 +8,7 @@ import os
 import config
 from core import ranks, utils
 from core.db import db
-from modules import sassy_ai, ollama_ai
+from modules import sassy_ai, ollama_ai, hf_ai
 
 PRICE_ENDPOINTS = {
     "currency": "https://api.tgju.org/v1/market/indicator/summary-table-data/price_dollar_rl",
@@ -713,7 +713,10 @@ async def speaker(ctx) -> bool:
 
     # اگر Ollama خصوصی تنظیم شده باشد، پاسخ هوشمند اولویت دارد.
     # در صورت خاموش بودن یا خطای مدل، سخنگوی داخلی قبلی پاسخ‌گو می‌ماند.
-    reply = await ollama_ai.answer(ctx)
+    # Hugging Face is the primary hosted model; Ollama remains an optional fallback.
+    reply = await hf_ai.answer(ctx)
+    if not reply:
+        reply = await ollama_ai.answer(ctx)
     if not reply:
         reply = await sassy_ai.answer(ctx)
     if not reply:
