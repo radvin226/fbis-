@@ -124,56 +124,67 @@ private fun FBIControlApp() {
             if (token == null) {
                 LoginScreen(server, { server = it }, code, { code = it }, busy, error,
                     onLogin = {
-                        busy = true; error = ""
-                        try {
-                            val result = api.post(server, "/api/mobile/auth/verify", JSONObject().put("code", code))
-                            token = result.getString("token")
-                            code = ""
-                            refresh()
-                        } catch (e: Exception) { error = e.message ?: "ورود ناموفق بود" }
-                        busy = false
+                        scope.launch {
+                            busy = true; error = ""
+                            try {
+                                val result = api.post(server, "/api/mobile/auth/verify", JSONObject().put("code", code))
+                                token = result.getString("token")
+                                code = ""
+                                refresh()
+                            } catch (e: Exception) { error = e.message ?: "ورود ناموفق بود" }
+                            busy = false
+                        }
                     })
             } else if (selected != null) {
                 GroupScreen(
                     group = selected!!, details = groupDetails, error = error,
                     onBack = { selected = null },
                     onRefresh = {
-                        busy = true
-                        try { groupDetails = api.get(server, "/api/mobile/groups/${selected!!.id}", token!!) }
-                        catch (e: Exception) { error = e.message ?: "خطا" }
-                        busy = false
+                        scope.launch {
+                            busy = true
+                            try { groupDetails = api.get(server, "/api/mobile/groups/${selected!!.id}", token!!) }
+                            catch (e: Exception) { error = e.message ?: "خطا" }
+                            busy = false
+                        }
                     },
                     onToggleLock = { lock, enabled ->
-                        busy = true
-                        try {
-                            api.post(server, "/api/mobile/groups/${selected!!.id}/locks",
-                                JSONObject().put("lock", lock).put("enabled", enabled), token)
-                            groupDetails = api.get(server, "/api/mobile/groups/${selected!!.id}", token!!)
-                            error = ""
-                        } catch (e: Exception) { error = e.message ?: "ذخیره انجام نشد" }
-                        busy = false
+                        scope.launch {
+                            busy = true
+                            try {
+                                api.post(server, "/api/mobile/groups/${selected!!.id}/locks",
+                                    JSONObject().put("lock", lock).put("enabled", enabled), token)
+                                groupDetails = api.get(server, "/api/mobile/groups/${selected!!.id}", token!!)
+                                error = ""
+                            } catch (e: Exception) { error = e.message ?: "ذخیره انجام نشد" }
+                            busy = false
+                        }
                     },
                     onCommand = { action, value ->
-                        busy = true
-                        try {
-                            api.post(server, "/api/mobile/groups/${selected!!.id}/manage",
-                                JSONObject().put("action", action).put("value", value), token)
-                            groupDetails = api.get(server, "/api/mobile/groups/${selected!!.id}", token!!)
-                            error = ""
-                        } catch (e: Exception) { error = e.message ?: "عملیات انجام نشد" }
-                        busy = false
+                        scope.launch {
+                            busy = true
+                            try {
+                                api.post(server, "/api/mobile/groups/${selected!!.id}/manage",
+                                    JSONObject().put("action", action).put("value", value), token)
+                                groupDetails = api.get(server, "/api/mobile/groups/${selected!!.id}", token!!)
+                                error = ""
+                            } catch (e: Exception) { error = e.message ?: "عملیات انجام نشد" }
+                            busy = false
+                        }
                     }
                 )
             } else {
                 MainDashboard(
                     tab = tab, onTab = { tab = it }, groups = groups, ranks = ranks,
                     busy = busy, error = error,
-                    onRefresh = { busy = true; refresh(); busy = false },
+                    onRefresh = { scope.launch { busy = true; refresh(); busy = false } },
                     onGroup = { group ->
-                        selected = group; busy = true
-                        try { groupDetails = api.get(server, "/api/mobile/groups/${group.id}", token!!) }
-                        catch (e: Exception) { error = e.message ?: "خطا" }
-                        busy = false
+                        selected = group
+                        scope.launch {
+                            busy = true
+                            try { groupDetails = api.get(server, "/api/mobile/groups/${group.id}", token!!) }
+                            catch (e: Exception) { error = e.message ?: "خطا" }
+                            busy = false
+                        }
                     },
                     onAdd = { showAdd = true },
                     onAddSubmit = { id ->
