@@ -1089,6 +1089,10 @@ async def force_join_ok(ctx):
 
 
 async def handle_private(ctx):
+    if await elite_features.handle_private_profile_frame(ctx):
+        return
+    if await elite_features.handle_private_profile_frame_commands(ctx):
+        return
     if await owner_campaign_confirm(ctx):
         return
     if not await force_join_ok(ctx):
