@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import config
 import time
 from collections import Counter
 from datetime import datetime
@@ -236,7 +237,7 @@ def _security_report(g):
 
 
 async def _admin_advice(ctx, question):
-    if not getattr(__import__("config"), "HF_TOKEN", ""):
+    if not getattr(config, "HF_TOKEN", ""):
         await ctx.err("برای دستیار هوشمند مدیران، متغیر HF_TOKEN را در Railway تنظیم کن.")
         return True
     stats = db.data.get("stats", {}).get(str(ctx.guid), {})
