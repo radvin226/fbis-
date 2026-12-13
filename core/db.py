@@ -21,7 +21,7 @@ try:
     import mysql.connector as mysql_connector
 except ImportError:
     mysql_connector = None
-FILES = ("groups", "users", "learn", "backups", "history", "stats", "ai_memory", "campaign")
+FILES = ("groups", "users", "learn", "backups", "history", "stats", "ai_memory", "campaign", "feature_data")
 RUNTIME_FILES = ("logs",)  # RAM only; never written to any database
 
 
@@ -115,8 +115,8 @@ class DB:
     def _route(self, name):
         routes = {
             "groups": "postgres", "users": "postgres",
-            "learn": "postgres", "backups": "postgres",
-            "ai_memory": "postgres", "campaign": "postgres",
+            "learn": "postgres", "campaign": "postgres",
+            "backups": "mysql", "ai_memory": "mysql", "feature_data": "mysql",
             "stats": "mysql", "history": "mysql",
         }
         if name not in routes:
@@ -157,7 +157,16 @@ class DB:
                 row = cur.fetchone()
                 cur.close()
                 value = json.loads(row[0]) if row else {}
-                return value if isinstance(value, dict) else {}
+                value = value if isinstance(value, dict) else {}
+                # Legacy AI memory/backups remain readable from PostgreSQL.
+                # MySQL takes precedence and receives all subsequent writes.
+                if name in {"ai_memory", "backups"}:
+                    legacy = self._load_postgres(name)
+                    if isinstance(legacy, dict):
+                        merged = dict(legacy)
+                        merged.update(value)
+                        value = merged
+                return value
             finally:
                 conn.close()
 
@@ -212,6 +221,41 @@ class DB:
                 # خطای PostgreSQL نباید بی‌صدا نادیده گرفته شود؛ در غیر این صورت
                 # ممکن است برنامه تصور کند داده ذخیره شده ولی در واقع نشده باشد.
                 raise
+
+    # ------------------------- داده‌های قابلیت‌های جدید -------------------------
+    FEATURE_GROUP_KEYS = (
+        "elite_progress", "tournament", "points", "inventory", "mission_claims",
+        "smart_warns", "ghost_shield", "ghost_state", "ghost_hits",
+        "anti_raid_enabled", "anti_raid_window", "anti_raid_threshold",
+        "anti_raid_duration", "raid_mode_until", "raid_join_events",
+        "raid_new_users", "raid_filtered", "group_memory", "permission_matrix",
+        "plugins", "automations", "backup_auto", "backup_last_at", "backup_last_code",
+    )
+
+    def feature_group(self, guid):
+        """PostgreSQL supplies base group metadata; MySQL overlays feature-owned state."""
+        key = str(guid)
+        base = copy.deepcopy(config.DEFAULT_SETTINGS)
+        base.update(copy.deepcopy(self.data.get("groups", {}).get(key, {})))
+        feature = self.data.get("feature_data", {}).get(key, {})
+        if isinstance(feature, dict):
+            base.update(copy.deepcopy(feature))
+        return base
+
+    def save_feature_group(self, guid, group):
+        """Write only feature-owned keys to MySQL, never rewrite the PostgreSQL group document."""
+        key = str(guid)
+        payload = {name: copy.deepcopy(group[name]) for name in self.FEATURE_GROUP_KEYS if name in group}
+        self.data.setdefault("feature_data", {})[key] = payload
+        self.save("feature_data")
+
+    def feature_backup_make(self, guid, group=None):
+        """Save a feature snapshot in MySQL, reading base settings from PostgreSQL."""
+        code = "FBI-" + "".join(random.choice(string.ascii_uppercase + string.digits) for _ in range(8))
+        snapshot = copy.deepcopy(group if isinstance(group, dict) else self.feature_group(guid))
+        self.data.setdefault("backups", {})[code] = {"guid": str(guid), "settings": snapshot, "created": time.time()}
+        self.save("backups")
+        return code
 
     # ------------------------- گروه -------------------------
     def group(self, guid):
