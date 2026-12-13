@@ -1909,7 +1909,7 @@ async def dispatch(message, *, edited=False, internal=False):
     for module in MODULES:
         try:
             if await module.handle(ctx):
-                if module is elite_features:
+                if module in (elite_features, games):
                     db.save(("stats", "history", "users"))
                 else:
                     db.save(("groups", "stats", "history", "users"))
