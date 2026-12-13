@@ -783,7 +783,25 @@ async def _owner_panel(ctx):
             else "\n\n⚠️ ساخت لینک پنل وب ممکن نشد؛ تنظیمات پنل و شناسهٔ سازنده را بررسی کنید."
         )
     )
-    await ctx.reply(OWNER_HELP + "\n\n" + status + web_text, reply=False)
+    # سازنده با همان دستور /owner کد ورود نسخه ویندوز/اندروید را هم دریافت می‌کند.
+    app_code_text = ""
+    try:
+        from mobile_api import issue_code
+        app_code = issue_code(str(ctx.author))
+        app_code_text = (
+            "\n\n🖥️ کد ورود FBI CONTROL (ویندوز و اندروید)\n"
+            "`%s`\n"
+            "⏳ اعتبار کد: ۵ دقیقه\n"
+            "🔒 کد یک‌بارمصرف است؛ فقط داخل برنامه رسمی FBI CONTROL واردش کن."
+        ) % app_code
+    except Exception as exc:
+        app_code_text = (
+            "\n\n🖥️ ورود به FBI CONTROL\n"
+            "برای دریافت کد ورود، دستور «کد اپ» را در پیوی بفرست.\n"
+            "جزئیات: %s"
+        ) % str(exc)
+        log.warning("could not issue creator app login code from /owner: %r", exc)
+    await ctx.reply(OWNER_HELP + "\n\n" + status + web_text + app_code_text, reply=False)
 
 
 async def _owner_renew_start(ctx, raw_guid):
