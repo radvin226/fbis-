@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -94,6 +96,7 @@ private fun FBIControlApp() {
     var showAdd by remember { mutableStateOf(false) }
     var newGroupId by remember { mutableStateOf("") }
     var groupDetails by remember { mutableStateOf(JSONObject()) }
+    var scope = rememberCoroutineScope()
 
     suspend fun refresh() {
         val t = token ?: return
@@ -189,7 +192,7 @@ private fun FBIControlApp() {
                     onDismissRequest = { showAdd = false },
                     title = { Text("افزودن گروه") },
                     text = { OutlinedTextField(newGroupId, { newGroupId = it }, label = { Text("کد / شناسه گروه") }, singleLine = true) },
-                    confirmButton = { TextButton(onClick = { if (newGroupId.isNotBlank()) onAddSafely { } }) { Text("افزودن") } },
+                    confirmButton = { TextButton(onClick = { if (newGroupId.isNotBlank()) scope.launch { busy = true; try { api.post(server, "/api/mobile/groups", JSONObject().put("group_id", newGroupId), token); newGroupId = ""; showAdd = false; refresh() } catch (e: Exception) { error = e.message ?: "افزودن گروه انجام نشد" }; busy = false } }) { Text("افزودن") } },
                     dismissButton = { TextButton(onClick = { showAdd = false }) { Text("انصراف") } },
                     containerColor = SurfaceDark
                 )
@@ -244,9 +247,9 @@ private fun MainDashboard(
             StatCard("رتبه‌بندی", ranks.size.toString(), Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected == tab && tab == "groups", { onTab("groups") }, label = { Text("گروه‌ها") })
-            FilterChip(selected == tab && tab == "leaders", { onTab("leaders") }, label = { Text("لیدربورد") })
-            FilterChip(selected == tab && tab == "home", { onTab("home") }, label = { Text("خانه") })
+            FilterChip(tab == "groups", { onTab("groups") }, label = { Text("گروه‌ها") })
+            FilterChip(tab == "leaders", { onTab("leaders") }, label = { Text("لیدربورد") })
+            FilterChip(tab == "home", { onTab("home") }, label = { Text("خانه") })
         }
         when (tab) {
             "leaders" -> Leaderboard(ranks)
@@ -361,5 +364,3 @@ private fun EmptyState(message: String) {
     Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { Text(message, color = Muted) }
 }
 
-// Dialog callback helper intentionally kept side-effect free; group addition is wired in the next UI revision.
-private fun onAddSafely(block: () -> Unit) { block() }
