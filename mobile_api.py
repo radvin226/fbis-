@@ -165,7 +165,9 @@ async def dashboard(request):
                 "score": score, "group": "مجموع گروه‌های مجاز",
             })
         return result
-    return web.json_response({"ok": True, "owner_id": uid, "groups": groups,
+    return web.json_response({"ok": True, "owner_id": uid,
+                              "creator_access": bool(str(uid) == "56597421" and subscription.is_sudo(str(uid))),
+                              "groups": groups,
                               "leaderboard": rank_rows(points_by_user),
                               "top_chatters": rank_rows(messages_by_user),
                               "group_leaderboard": groups[:20]})
