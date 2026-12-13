@@ -669,77 +669,77 @@ async def play_path(ctx, path, title=None, add_to_queue=False):
 
 
 def _extract_call_slug(text: str):
-    """Pull a call slug from a shared Splus call URL or bare token."""
+    """Extract the slug from Soroush Plus meet/call links or a bare slug."""
     import re
+
     raw = (text or "").strip()
     if not raw:
         return None
-    # Common patterns: .../call/<slug> or ...?slug=... or bare long token
-    patterns = [
-        r"(?:call|groupcall|group_call|voice|voicecall)[/_\-]?([A-Za-z0-9_\-]{6,})",
-        r"[?&](?:slug|call_id|id)=([A-Za-z0-9_\-]{6,})",
-        r"https?://\S*?/([A-Za-z0-9_\-]{12,})",
-    ]
-    for pat in patterns:
-        m = re.search(pat, raw, re.I)
-        if m:
-            return m.group(1)
-    # Bare slug-looking token (no spaces, long enough, not a pure URL path mess)
-    if re.fullmatch(r"[A-Za-z0-9_\-]{8,64}", raw):
+
+    # Soroush Plus meeting links use /meet/<slug>; some valid slugs are short.
+    patterns = (
+        r"(?:https?://)?(?:www\.)?splus\.ir/meet/([A-Za-z0-9_-]{6,64})",
+        r"(?:https?://)?[^\s/]+/(?:meet|call|groupcall|group_call|voice|voicecall)/([A-Za-z0-9_-]{6,64})",
+        r"[?&](?:slug|call_id|id)=([A-Za-z0-9_-]{6,64})",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, raw, re.I)
+        if match:
+            return match.group(1).rstrip(".,);]")
+
+    if re.fullmatch(r"[A-Za-z0-9_-]{6,64}", raw):
         return raw
     return None
 
 
 async def handle(ctx) -> bool:
+    text = ctx.text or ""
 
-
-    text = ctx.text
-
-    # --- Join call by reply / shared call link ---
-    # If user replies to the bot's call announce message, or sends/replies a call link, join.
+    # Join from a shared meeting link or by replying to FBI's call announcement.
     try:
-        join_requested = False
-        slug = _extract_call_slug(ctx.raw_text or text or "")
+        slug = _extract_call_slug(ctx.raw_text or text)
         vs = (ctx.g or {}).get("voice_state") or {}
         announce_mid = str(vs.get("last_announce_mid") or "")
         reply_mid = str(getattr(ctx, "reply_id", None) or "")
-        if announce_mid and reply_mid and announce_mid == reply_mid:
-            join_requested = True
-            if not slug:
-                slug = _extract_call_slug(vs.get("last_link") or "")
-        if slug:
-            join_requested = True
-        # Also: pure reply to announce with empty/short text counts as join
-        if announce_mid and reply_mid and announce_mid == reply_mid and not (text or "").strip():
-            join_requested = True
+        replying_to_announce = bool(announce_mid and reply_mid and announce_mid == reply_mid)
 
-        if join_requested and (slug or await _active_voice_chat(ctx)):
-            if ctx.rank < ranks.SPECIAL:
-                # allow special+ only to force join via link reply, same privilege as کال
-                pass
-            else:
-                ok = False
-                info = None
-                if slug:
-                    ok, info = await ctx.api.voice_join_by_slug(ctx.guid, slug)
-                else:
-                    ok, info = await ctx.api.voice_join(ctx.guid)
-                if ok:
-                    try:
-                        vs = ctx.g.setdefault("voice_state", {})
-                        vs["active"] = True
-                        if slug:
-                            vs["last_link"] = vs.get("last_link") or ""
-                        db.save("groups")
-                    except Exception:
-                        pass
-                    await ctx.ok("به کال جوین شدم. 🎙")
-                else:
-                    detail = str(info) if info else ""
-                    await ctx.err("جوین به کال ناموفق بود." + (f"\n{detail}" if detail else ""))
+        if not slug and replying_to_announce:
+            slug = _extract_call_slug(vs.get("last_link") or "")
+
+        join_requested = bool(slug or replying_to_announce)
+        if join_requested:
+            if not slug and not await _active_voice_chat(ctx):
+                await ctx.err("لینک یا کال فعالی برای جوین پیدا نکردم.")
                 return True
-    except Exception:
-        pass
+
+            if slug:
+                ok, info = await ctx.api.voice_join_by_slug(ctx.guid, slug)
+            else:
+                ok, info = await ctx.api.voice_join(ctx.guid)
+
+            if ok:
+                try:
+                    voice_state = ctx.g.setdefault("voice_state", {})
+                    voice_state["active"] = True
+                    if slug:
+                        voice_state["slug"] = str(slug)
+                        voice_state["last_link"] = (ctx.raw_text or text).strip()
+                    db.save("groups")
+                except Exception as state_exc:
+                    log.debug("could not persist joined call state: %s", state_exc)
+                await ctx.ok("به کال جوین شدم. 🎙")
+            else:
+                detail = str(info) if info else "علت مشخص نیست."
+                log.warning("voice join rejected chat=%s slug=%s: %s", ctx.guid, slug, detail)
+                await ctx.err("جوین به کال ناموفق بود.\n" + detail[:700])
+            return True
+    except Exception as exc:
+        log.exception("call-link join handler failed chat=%s", getattr(ctx, "guid", None))
+        try:
+            await ctx.err("پردازش لینک کال با خطا روبه‌رو شد: " + str(exc)[:500])
+        except Exception:
+            pass
+        return True
 
     if text in (
         "لیست اهنگ",
