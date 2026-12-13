@@ -2921,29 +2921,97 @@ class API:
         existing = await self.active_voice_id(guid)
         if existing:
             return True, {"slug": existing, "link": self._voice_links.get(key, ""), "already_active": True}
+
+        def extract_slug(obj, depth=0, seen=None):
+            if obj is None or depth > 8:
+                return None
+            if seen is None:
+                seen = set()
+            if id(obj) in seen:
+                return None
+            seen.add(id(obj))
+            # Prefer explicit call identifiers over generic object IDs.
+            for names in (("slug", "call_slug", "voice_chat_id", "group_call_id", "call_id"),
+                          ("id",)):
+                value = _val(obj, *names, default=None)
+                if value not in (None, "", False):
+                    if isinstance(value, (str, int)) and str(value).strip():
+                        return str(value)
+            if isinstance(obj, dict):
+                for value in obj.values():
+                    found = extract_slug(value, depth + 1, seen)
+                    if found:
+                        return found
+            elif isinstance(obj, (list, tuple)):
+                for value in obj:
+                    found = extract_slug(value, depth + 1, seen)
+                    if found:
+                        return found
+            else:
+                for attr in ("group_voice_chat_update", "voice_chat", "call", "result", "data", "update", "response"):
+                    try:
+                        value = getattr(obj, attr, None)
+                    except Exception:
+                        value = None
+                    if value is not None:
+                        found = extract_slug(value, depth + 1, seen)
+                        if found:
+                            return found
+            return None
+
         call_title = (str(title).strip() if title else "") or "FBI"
-        # Keep title reasonably short for the client UI.
         call_title = call_title[:64]
         result = await self.call("create_group_call", title=call_title, chat_id=self._chat_arg(guid))
-        slug = self._call_slug(result)
+        slug = extract_slug(result)
+
+        # SplusLib may return an update envelope (or no slug) even though
+        # server-side creation succeeded. Query active calls before retrying.
         if not slug:
-            # Some builds accept title only.
+            try:
+                active = await self.call("get_active_group_calls")
+                for row in self._active_call_rows(active):
+                    cid = _val(row, "chat_id", "peer_id", "group_id", "channel_id", default=None)
+                    if cid is not None and str(cid) == str(_id(guid)):
+                        slug = extract_slug(row)
+                        if slug:
+                            result = row
+                            break
+            except Exception as exc:
+                log.warning("[VoiceChat] active-call lookup after create failed: %s", exc)
+
+        if not slug:
+            # Older SplusLib variants accept title only. Retry once, then inspect
+            # the active-call list again; don't report failure solely on envelope shape.
             result = await self.call("create_group_call", title=call_title)
-            slug = self._call_slug(result)
+            slug = extract_slug(result)
+            if not slug:
+                try:
+                    active = await self.call("get_active_group_calls")
+                    for row in self._active_call_rows(active):
+                        cid = _val(row, "chat_id", "peer_id", "group_id", "channel_id", default=None)
+                        if cid is not None and str(cid) == str(_id(guid)):
+                            slug = extract_slug(row)
+                            if slug:
+                                result = row
+                                break
+                except Exception as exc:
+                    log.warning("[VoiceChat] active-call lookup retry failed: %s", exc)
+
         if not slug:
-            return False, RuntimeError("SplusLib کال را ساخت اما slug کال برنگرداند.")
+            log.error("[VoiceChat] create response had no identifiable call id chat=%s result=%r", guid, result)
+            return False, RuntimeError("ساخت کال انجام شد یا پاسخ دریافت شد، اما شناسه کال از پاسخ/لیست تماس‌های فعال قابل استخراج نبود.")
+
         self._voice_ids[key] = str(slug)
         link = self._call_link(result)
         if not link:
             try:
                 info = await self.call("get_group_call_info", slug=str(slug))
                 link = self._call_link(info)
-                # Some responses return the slug nested inside the call object.
-                nested_slug = self._call_slug(info)
-                if nested_slug and not self._voice_ids.get(key):
-                    self._voice_ids[key] = str(nested_slug)
-            except Exception:
-                pass
+                found = extract_slug(info)
+                if found:
+                    self._voice_ids[key] = str(found)
+            except Exception as exc:
+                log.debug("[VoiceChat] call info lookup failed: %s", exc)
         self._voice_links[key] = link
         return True, {"raw": result, "slug": str(slug), "link": link}
 
