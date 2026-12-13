@@ -225,6 +225,7 @@ class DB:
     # ------------------------- داده‌های قابلیت‌های جدید -------------------------
     FEATURE_GROUP_KEYS = (
         "elite_progress", "tournament", "points", "inventory", "mission_claims",
+        "quiz_last_idx", "quiz", "meow_last", "bonus_last", "pets", "fish", "fish_last", "last_quiz_at",
         "smart_warns", "ghost_shield", "ghost_state", "ghost_hits",
         "anti_raid_enabled", "anti_raid_window", "anti_raid_threshold",
         "anti_raid_duration", "raid_mode_until", "raid_join_events",
