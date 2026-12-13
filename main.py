@@ -255,6 +255,36 @@ async def db_flush_loop():
             log.debug("db flush failed: %s", exc)
 
 
+
+async def storage_guard_loop():
+    """Check PostgreSQL and MySQL usage independently every five minutes."""
+    while True:
+        await asyncio.sleep(300)
+        try:
+            report = db.storage_guard()
+            before = report.get("before", {})
+            after = report.get("after", {})
+            for engine in ("postgres", "mysql"):
+                used = after.get(engine, 0) / (1024 * 1024)
+                old = before.get(engine, 0) / (1024 * 1024)
+                if old >= 350 or used >= 350:
+                    log.warning(
+                        "DB storage guard %s: %.1f MB -> %.1f MB (trigger=350 MB, limit=500 MB); cleaned=%s",
+                        engine, old, used, ",".join(report.get("cleaned", [])) or "nothing safe to remove"
+                    )
+                else:
+                    log.info("DB storage %s: %.1f MB / 500 MB", engine, used)
+            for engine, used in report.get("over_limit", {}).items():
+                log.error(
+                    "DB %s remains at %.1f MB after safe cleanup; no core user/group records were deleted.",
+                    engine, used
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            log.exception("database storage guard failed: %s", exc)
+
+
 async def group_unlock_loop():
     while True:
         try:
@@ -2003,6 +2033,7 @@ async def boot():
     db.defer_writes = True
     _atexit.register(db.flush)
     asyncio.create_task(db_flush_loop())
+    _BG_TASKS.append(asyncio.create_task(storage_guard_loop()))
     _BOT_TASK = asyncio.create_task(auto_activation_loop())
     _BG_TASKS.append(asyncio.create_task(admin_watch_loop()))
     panel_bot.start(api, log)
