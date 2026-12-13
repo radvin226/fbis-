@@ -1502,6 +1502,21 @@ async def _developer_api_group(request):
     })
 
 
+
+
+def handle_mobile_code_message(ctx) -> bool:
+    """Lazy bridge to the native app OTP flow."""
+    if str(ctx.text or "").strip() not in {"کد اپ", "کد ورود اپ", "کد برنامه"}:
+        return False
+    from mobile_api import issue_code
+    try:
+        code = issue_code(str(ctx.author or ""))
+        ctx.reply("🔐 کد ورود FBI CONTROL:\n\n`%s`\n\n⏳ اعتبار: ۵ دقیقه\n⚠️ این کد را فقط داخل اپ خودت وارد کن." % code, reply=False)
+    except Exception as exc:
+        ctx.reply("❌ دریافت کد انجام نشد: %s" % str(exc), reply=False)
+    return True
+
+
 async def start(client, api, me_guid, dispatch):
     """Start the HTTP panel in the bot's existing asyncio loop."""
     global _CLIENT, _API, _ME_GUID, _DISPATCH, _RUNNER
