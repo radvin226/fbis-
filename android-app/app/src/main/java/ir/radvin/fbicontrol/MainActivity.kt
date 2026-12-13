@@ -202,7 +202,7 @@ private fun FBIControlApp() {
                         } catch (e: Exception) { error = e.message ?: "افزودن گروه انجام نشد" }
                         busy = false
                     },
-                    onLogout = { token = null; groups = emptyList(); ranks = emptyList(); chatterRanks = emptyList(); groupRanks = emptyList() }
+                    onLogout = { scope.launch { try { api.post(server, "/api/mobile/auth/logout", JSONObject(), token) } catch (_: Exception) { }; token = null; groups = emptyList(); ranks = emptyList(); chatterRanks = emptyList(); groupRanks = emptyList() } }
                 )
             }
             if (showAdd) {
